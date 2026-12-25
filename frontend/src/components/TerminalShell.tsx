@@ -77,6 +77,7 @@ const NAV_GROUPS = [
   {
     label: "Execution & Risk",
     items: [
+      { href: "/capital", title: "My Trading Account & Capital", icon: Sliders, active: true },
       { href: "/risk", title: "Risk Firewall (M18)", icon: ShieldAlert, active: true },
       { href: "/execution", title: "MT5 Execution (M19)", icon: Cpu, active: true },
     ],

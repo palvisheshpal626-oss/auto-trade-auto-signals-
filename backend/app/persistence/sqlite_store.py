@@ -1119,6 +1119,13 @@ class SQLiteStore:
         finally:
             conn.close()
 
+    def save_capital_profile(self, venue: str, payload: dict[str, Any]) -> None:
+        """Persist an independent manual planning profile using existing M18 state storage."""
+        self._save_risk_kv(f"capital_profile_v1:{venue}", payload)
+
+    def load_capital_profile(self, venue: str) -> dict[str, Any] | None:
+        return self._load_risk_kv(f"capital_profile_v1:{venue}")
+
     def save_risk_settings(self, payload: dict[str, Any]) -> None:
         self._save_risk_kv("settings", payload)
 
