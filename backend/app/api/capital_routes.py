@@ -59,6 +59,10 @@ from app.core.master_reliability_controller import (
     RELIABILITY_VERSION,
     SAFETY_LOCK as REL_SAFETY_LOCK,
 )
+from app.core.qualified_demo_campaign_engine import (
+    DEMO_CAMPAIGN_VERSION,
+    SAFETY_LOCK as DEMO_SAFETY_LOCK,
+)
 
 router = APIRouter(prefix="/api/v1/capital", tags=["Personal Capital"])
 
@@ -578,6 +582,33 @@ def get_monitoring_status():
         "engine_version": RELIABILITY_VERSION,
         "safety_lock": dict(REL_SAFETY_LOCK),
         "disk_free_gb_live": round(disk.free / (1024**3), 2),
+        "latest_audit": latest,
+        "execution_allowed": False,
+    }
+
+
+@router.get("/demo-campaign/status")
+def get_demo_campaign_status():
+    """Read-only Phase 39 qualified DEMO campaign preflight status & safety lock."""
+    import json as _json
+    from pathlib import Path
+    latest = None
+    p = Path(r"E:\AI tool for tr\scratch\phase39_demo_results.json")
+    if p.exists():
+        try:
+            data = _json.loads(p.read_text(encoding="utf-8"))
+            latest = {
+                "generated_at_utc": data.get("generated_at_utc"),
+                "campaign_status": data.get("campaign_status"),
+                "preflight": data.get("preflight"),
+                "next_phase_readiness": data.get("next_phase_readiness"),
+                "moti_summary": data.get("moti_summary"),
+            }
+        except Exception:
+            pass
+    return {
+        "engine_version": DEMO_CAMPAIGN_VERSION,
+        "safety_lock": dict(DEMO_SAFETY_LOCK),
         "latest_audit": latest,
         "execution_allowed": False,
     }
