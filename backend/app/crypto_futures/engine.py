@@ -423,10 +423,11 @@ class CryptoFuturesEngine:
                         all_closed_candles.update(c_map)
                     except Exception as exc:
                         sym_ms = (time.perf_counter() - sym_t0) * 1000.0
-                        self.coverage.record_symbol_result(sym, status="FAILED", duration_ms=sym_ms, liquidity_tier=tier_str, error=str(exc)[:180])
+                        err_text = (str(exc).strip() or type(exc).__name__)[:180]
+                        self.coverage.record_symbol_result(sym, status="FAILED", duration_ms=sym_ms, liquidity_tier=tier_str, error=err_text)
                         scanned_failed += 1
-                        failed_details[sym] = str(exc)[:180]
-                        logger.warning("cf scan failed for {}: {}", sym, exc)
+                        failed_details[sym] = err_text
+                        logger.warning("cf scan failed for {}: {}", sym, err_text)
 
                 # Permanent settlement repair: independently fetch closed candles
                 # for any open ACTIVE/TP1_HIT signal whose (symbol, timeframe) was
