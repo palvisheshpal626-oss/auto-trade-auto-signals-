@@ -22,6 +22,7 @@ from app.core.trade_management_engine import evaluate_position_management
 from app.core.cross_market_engine import CROSS_MARKET_VERSION, SECTOR_MAP_V1, classify_systemic_risk
 from app.core.alpha_discovery_engine import ALPHA_ENGINE_VERSION, ensure_alpha_schema
 from app.core.strategy_tournament_engine import TOURNAMENT_VERSION, ensure_tournament_schema
+from app.core.smart_execution_engine import SMART_EXEC_VERSION, analyze_order_book, estimate_depth_walk_slippage
 
 router = APIRouter(prefix="/api/v1/capital", tags=["Personal Capital"])
 
@@ -255,3 +256,31 @@ def get_strategy_tournament(request: Request):
         "auto_promotion_applied": False,
         "execution_allowed": False,
     }
+
+
+@router.get("/execution/liquidity/{symbol}")
+async def get_symbol_liquidity(symbol: str):
+    """Read-only live public Binance Futures order-book & slippage snapshot."""
+    import urllib.request, json as _json
+    sym = symbol.upper().strip()
+    if not sym.isalnum() or len(sym) > 20:
+        return {"status": "INVALID_SYMBOL", "execution_allowed": False}
+    try:
+        def _fetch():
+            with urllib.request.urlopen(f"https://fapi.binance.com/fapi/v1/depth?symbol={sym}&limit=100", timeout=8) as r:
+                return _json.loads(r.read().decode("utf-8"))
+        raw = await run_in_threadpool(_fetch)
+        bids = [(float(p), float(q)) for p, q in raw.get("bids", [])]
+        asks = [(float(p), float(q)) for p, q in raw.get("asks", [])]
+        analysis = analyze_order_book(bids, asks, top_n=20)
+        slip_10k = estimate_depth_walk_slippage(side="BUY", target_notional_usd=10_000.0, bids=bids, asks=asks)
+        return {
+            "engine_version": SMART_EXEC_VERSION,
+            "symbol": sym,
+            "last_update_id": raw.get("lastUpdateId"),
+            "analysis": analysis,
+            "buy_10k_slippage": slip_10k,
+            "execution_allowed": False,
+        }
+    except Exception:
+        return {"engine_version": SMART_EXEC_VERSION, "symbol": sym, "status": "DATA_UNAVAILABLE", "execution_allowed": False}
