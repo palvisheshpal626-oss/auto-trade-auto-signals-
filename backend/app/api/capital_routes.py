@@ -36,6 +36,10 @@ from app.core.independent_validation_engine import (
     INDEP_VALIDATION_VERSION,
     SAFETY_LOCK as VAL_SAFETY_LOCK,
 )
+from app.core.prospective_learning_engine import (
+    PROSPECTIVE_LEARNING_VERSION,
+    SAFETY_LOCK as LEARN_SAFETY_LOCK,
+)
 
 router = APIRouter(prefix="/api/v1/capital", tags=["Personal Capital"])
 
@@ -404,5 +408,33 @@ def get_validation_status():
         "engine_version": INDEP_VALIDATION_VERSION,
         "safety_lock": dict(VAL_SAFETY_LOCK),
         "latest_campaign": summary,
+        "execution_allowed": False,
+    }
+
+
+@router.get("/learning/status")
+def get_learning_status():
+    """Read-only Phase 35 continuous prospective learning status & safety lock."""
+    import json as _json
+    from pathlib import Path
+    summary = None
+    p = Path(r"E:\AI tool for tr\scratch\phase35_learning_results.json")
+    if p.exists():
+        try:
+            data = _json.loads(p.read_text(encoding="utf-8"))
+            summary = {
+                "generated_at_utc": data.get("generated_at_utc"),
+                "backlog_audit": data.get("backlog_audit"),
+                "river_prequential": data.get("river_prequential"),
+                "improvement_status": data.get("improvement_status"),
+                "win_rate_milestone_status": data.get("win_rate_milestone_status"),
+                "moti_summary": data.get("moti_summary"),
+            }
+        except Exception:
+            pass
+    return {
+        "engine_version": PROSPECTIVE_LEARNING_VERSION,
+        "safety_lock": dict(LEARN_SAFETY_LOCK),
+        "latest_experiment": summary,
         "execution_allowed": False,
     }
