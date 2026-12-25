@@ -7,6 +7,11 @@ from fastapi import APIRouter, Request
 from starlette.concurrency import run_in_threadpool
 
 from app.core.capital_profiles import CapitalProfile, Venue, profile_view, save_profile
+from app.core.money_management_engine import (
+    SizingPreviewRequest,
+    calculate_personalized_sizing,
+    evaluate_win_rate_milestones,
+)
 
 router = APIRouter(prefix="/api/v1/capital", tags=["Personal Capital"])
 
@@ -65,3 +70,55 @@ async def get_broker_snapshot(venue: Venue, request: Request):
         # Never return broker exceptions which could include authenticated request details.
         return result
     return result
+
+
+@router.post("/size-preview")
+def post_size_preview(payload: SizingPreviewRequest):
+    """Non-executing capital-aware position sizing preview."""
+    return calculate_personalized_sizing(payload)
+
+
+@router.get("/milestones")
+def get_win_rate_milestones(request: Request):
+    """Honest persisted exploratory win-rate milestone status (50/60/70/80%)."""
+    services = request.app.state.services
+    resolved = wins = losses = 0
+    exp_r = None
+    try:
+        conn = services.sqlite._connect()
+        try:
+            rows = conn.execute(
+                "SELECT outcome, COUNT(*), AVG(realized_net_r) FROM cf_signals "
+                "WHERE outcome IN ('WIN_TP2','WIN_TP1','LOSS_SL') GROUP BY outcome"
+            ).fetchall()
+            tot_r = 0.0
+            for outcome, cnt, avg_r in rows:
+                c = int(cnt)
+                if outcome in ("WIN_TP2", "WIN_TP1"):
+                    wins += c
+                elif outcome == "LOSS_SL":
+                    losses += c
+                resolved += c
+                if avg_r is not None:
+                    tot_r += float(avg_r) * c
+            if resolved > 0:
+                exp_r = round(tot_r / resolved, 4)
+        finally:
+            conn.close()
+    except Exception:
+        pass
+    return {
+        "source": "EXPLORATORY_SHADOW_ONLY",
+        "execution_allowed": False,
+        "resolved_trades": resolved,
+        "wins": wins,
+        "losses": losses,
+        "expectancy_r": exp_r,
+        "milestones": evaluate_win_rate_milestones(
+            resolved_trades=resolved,
+            wins=wins,
+            losses=losses,
+            expectancy_r=exp_r,
+            cost_2x_expectancy_r=None,
+        ),
+    }

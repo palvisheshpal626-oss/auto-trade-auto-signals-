@@ -30,6 +30,109 @@ type ProfileView = {
   effective_limits: Record<string, string> | null;
 };
 type Broker = { status: string; balance?: number; equity?: number; available_margin?: number; currency?: string; environment?: string; observed_at_utc?: string };
+type SizingResult = {
+  qualification_status: string;
+  quantity: string;
+  position_notional: string;
+  estimated_initial_margin: string;
+  estimated_loss_at_sl: string;
+  estimated_profit_at_tp: string;
+  minimum_required_capital: string;
+  net_reward_risk: number;
+  effective_risk_budget: string;
+  drawdown_throttle: string;
+  rejection_reasons: string[];
+  execution_allowed: boolean;
+};
+
+const BALANCE_PRESETS = ["10", "25", "50", "100", "250", "500", "1000", "5000", "10000"] as const;
+
+function SizingCalculator({ venue }: { venue: Venue }) {
+  const [balance, setBalance] = useState("100");
+  const [riskPct, setRiskPct] = useState("1");
+  const [direction, setDirection] = useState<"LONG" | "SHORT">("LONG");
+  const [symbol, setSymbol] = useState(venue === "MT5" ? "EURUSD" : "BTCUSDT");
+  const [entry, setEntry] = useState(venue === "MT5" ? "1.1000" : "90000");
+  const [sl, setSl] = useState(venue === "MT5" ? "1.0980" : "89000");
+  const [tp1, setTp1] = useState(venue === "MT5" ? "1.1040" : "92200");
+  const [leverage, setLeverage] = useState(venue === "MT5" ? "10" : "5");
+  const [result, setResult] = useState<SizingResult | null>(null);
+  const [err, setErr] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  async function calculate() {
+    setBusy(true);
+    setErr("");
+    try {
+      const resp = await fetch(`${getApiBaseUrl()}/api/v1/capital/size-preview`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          venue,
+          account_currency: venue === "MT5" ? "USD" : "USDT",
+          balance,
+          equity: balance,
+          available_margin: balance,
+          risk_per_trade_pct: riskPct,
+          symbol,
+          direction,
+          entry_price: entry,
+          stop_loss: sl,
+          take_profit_1: tp1,
+          max_leverage: Number(leverage) || 1,
+          step_size: venue === "MT5" ? "0.01" : "0.001",
+          min_qty: venue === "MT5" ? "0.01" : "0.001",
+          min_notional: venue === "MT5" ? "0" : "50",
+          contract_multiplier: venue === "MT5" ? "100000" : "1",
+        }),
+      });
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(String(data.detail ?? `HTTP ${resp.status}`));
+      setResult(data);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Sizing preview failed");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="rounded border border-slate-800 bg-[#0d131f] p-4 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-sm font-semibold text-cyan-300">Personalized Position Sizing Calculator · Non-Executing</h2>
+        <span className="text-[11px] font-mono text-amber-300">PLANNING ONLY · NO ORDER</span>
+      </div>
+      <div className="flex flex-wrap gap-1.5">
+        {BALANCE_PRESETS.map(p => (
+          <button key={p} type="button" onClick={() => setBalance(p)} className={`rounded border px-2 py-1 font-mono text-[11px] ${balance === p ? "border-cyan-600 bg-cyan-950 text-cyan-200" : "border-slate-700 text-slate-400"}`}>
+            {p} {venue === "MT5" ? "USD" : "USDT"}
+          </button>
+        ))}
+      </div>
+      <div className="grid gap-3 sm:grid-cols-4">
+        <label className="text-xs text-slate-400">Balance<input value={balance} onChange={e => setBalance(e.target.value)} className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 font-mono text-sm text-slate-100" /></label>
+        <label className="text-xs text-slate-400">Risk %<input value={riskPct} onChange={e => setRiskPct(e.target.value)} className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 font-mono text-sm text-slate-100" /></label>
+        <label className="text-xs text-slate-400">Symbol<input value={symbol} onChange={e => setSymbol(e.target.value.toUpperCase())} className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 font-mono text-sm text-slate-100" /></label>
+        <label className="text-xs text-slate-400">Direction<select value={direction} onChange={e => setDirection(e.target.value as "LONG" | "SHORT")} className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 font-mono text-sm text-slate-100"><option value="LONG">LONG</option><option value="SHORT">SHORT</option></select></label>
+        <label className="text-xs text-slate-400">Entry<input value={entry} onChange={e => setEntry(e.target.value)} className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 font-mono text-sm text-slate-100" /></label>
+        <label className="text-xs text-slate-400">Stop Loss<input value={sl} onChange={e => setSl(e.target.value)} className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 font-mono text-sm text-slate-100" /></label>
+        <label className="text-xs text-slate-400">Take Profit 1<input value={tp1} onChange={e => setTp1(e.target.value)} className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 font-mono text-sm text-slate-100" /></label>
+        <label className="text-xs text-slate-400">Max Leverage<input value={leverage} onChange={e => setLeverage(e.target.value)} className="mt-1 block w-full rounded border border-slate-700 bg-slate-950 px-2 py-1.5 font-mono text-sm text-slate-100" /></label>
+      </div>
+      <button type="button" disabled={busy} onClick={calculate} className="rounded border border-cyan-800 bg-cyan-950 px-4 py-2 text-xs text-cyan-200 disabled:opacity-50">{busy ? "Calculating…" : "Calculate safe position size"}</button>
+      {err && <p className="text-xs text-rose-300">{err}</p>}
+      {result && (
+        <div className="rounded border border-slate-700 bg-slate-950/60 p-3 text-xs font-mono space-y-1">
+          <p className={result.qualification_status === "PLANNING_ONLY_SIZED" ? "text-emerald-300" : "text-amber-300"}>Status: {result.qualification_status} | Execution Allowed: {String(result.execution_allowed)}</p>
+          <p className="text-slate-200">Qty: {result.quantity} | Notional: {result.position_notional} | Initial Margin: {result.estimated_initial_margin}</p>
+          <p className="text-slate-200">Est. SL Loss: {result.estimated_loss_at_sl} | Est. TP Profit: {result.estimated_profit_at_tp} | Net R:R: {result.net_reward_risk}</p>
+          <p className="text-slate-400">Effective Risk Budget: {result.effective_risk_budget} | Min Required Capital: {result.minimum_required_capital}</p>
+          {result.rejection_reasons.length > 0 && <p className="text-rose-300">Reasons: {result.rejection_reasons.join(", ")}</p>}
+        </div>
+      )}
+    </div>
+  );
+}
 
 function CapitalEditor({ venue }: { venue: Venue }) {
   const [form, setForm] = useState<Form>(() => ({currency: venue === "BINANCE_FUTURES" ? "USDT" : "USD"}));
@@ -143,6 +246,7 @@ export default function CapitalPage() {
         {(["BINANCE_FUTURES","MT5"] as const).map(v => <button key={v} type="button" onClick={() => setVenue(v)} className={`rounded border px-4 py-2 text-xs ${v === venue ? "border-cyan-600 text-cyan-200 bg-cyan-950" : "border-slate-800 text-slate-400"}`}>{v === "MT5" ? "MT5" : "Binance Futures"}</button>)}
       </div>
       <CapitalEditor key={venue} venue={venue}/>
+      <SizingCalculator key={`calc-${venue}`} venue={venue}/>
     </div>
   </TerminalShell>;
 }
