@@ -63,6 +63,10 @@ from app.core.qualified_demo_campaign_engine import (
     DEMO_CAMPAIGN_VERSION,
     SAFETY_LOCK as DEMO_SAFETY_LOCK,
 )
+from app.core.final_acceptance_engine import (
+    FINAL_ACCEPTANCE_VERSION,
+    SAFETY_LOCK as ACC_SAFETY_LOCK,
+)
 
 router = APIRouter(prefix="/api/v1/capital", tags=["Personal Capital"])
 
@@ -610,6 +614,26 @@ def get_demo_campaign_status():
         "engine_version": DEMO_CAMPAIGN_VERSION,
         "safety_lock": dict(DEMO_SAFETY_LOCK),
         "latest_audit": latest,
+        "execution_allowed": False,
+    }
+
+
+@router.get("/acceptance/status")
+def get_acceptance_status():
+    """Read-only Phase 40 final acceptance certificate & safety lock."""
+    import json as _json
+    from pathlib import Path
+    cert = None
+    p = Path(r"E:\AI tool for tr\FINAL_SYSTEM_ACCEPTANCE.json")
+    if p.exists():
+        try:
+            cert = _json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return {
+        "engine_version": FINAL_ACCEPTANCE_VERSION,
+        "safety_lock": dict(ACC_SAFETY_LOCK),
+        "certificate": cert,
         "execution_allowed": False,
     }
 
