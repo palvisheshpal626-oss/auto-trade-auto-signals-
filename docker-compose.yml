@@ -1,0 +1,17 @@
+# Optional local Redis orchestration for Windows development.
+# If Redis is not running locally, the backend degrades gracefully and reports
+# Redis as unavailable in GET /health during Phase 1.
+
+services:
+  redis:
+    image: redis:7-alpine
+    container_name: aits-redis
+    ports:
+      - "127.0.0.1:6379:6379"
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    restart: unless-stopped
+
+volumes:
+  redis_data:

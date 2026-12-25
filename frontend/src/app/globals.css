@@ -1,0 +1,305 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Obsidian Default Palette */
+  --bg-canvas: #080d18;
+  --bg-surface: #0d1523;
+  --bg-elevated: #111c2d;
+  --bg-table-header: #172438;
+  --bg-table-row-alt: rgba(17, 28, 45, 0.45);
+  --bg-table-hover: rgba(34, 211, 238, 0.08);
+  --border-subtle: #1e293b;
+  --border-strong: #2d3e57;
+  --text-primary: #f1f5f9;
+  --text-secondary: #b0bdd0;
+  --text-muted: #8191a8;
+
+  /* Semantic Trading Terminal Tokens */
+  --color-profit: #22c55e;
+  --color-profit-strong: #4ade80;
+  --color-loss: #ef4444;
+  --color-loss-strong: #f87171;
+  --color-buy: #22c55e;
+  --color-sell: #ef4444;
+  --color-risk: #f59e0b;
+  --color-warning: #fbbf24;
+  --color-info: #22d3ee;
+  --color-important: #60a5fa;
+  --color-purple: #a78bfa;
+  --color-bid: #22d3ee;
+  --color-ask: #60a5fa;
+  --color-neutral: #f1f5f9;
+  --color-muted: #94a3b8;
+  --color-disabled: #64748b;
+}
+
+[data-theme="midnight"] {
+  --bg-canvas: #050914;
+  --bg-surface: #0b1224;
+  --bg-elevated: #101b33;
+  --bg-table-header: #152342;
+  --bg-table-row-alt: rgba(16, 27, 51, 0.45);
+  --bg-table-hover: rgba(34, 211, 238, 0.09);
+  --border-subtle: #1b2845;
+  --border-strong: #2b3f6b;
+  --text-primary: #f8fafc;
+  --text-secondary: #b6c5dc;
+  --text-muted: #8395b2;
+
+  --color-profit: #34d399;
+  --color-profit-strong: #4ade80;
+  --color-loss: #f87171;
+  --color-loss-strong: #ef4444;
+  --color-buy: #34d399;
+  --color-sell: #f87171;
+  --color-risk: #f59e0b;
+  --color-warning: #fbbf24;
+  --color-info: #22d3ee;
+  --color-important: #60a5fa;
+  --color-purple: #a78bfa;
+  --color-bid: #22d3ee;
+  --color-ask: #60a5fa;
+  --color-neutral: #f8fafc;
+  --color-muted: #94a3b8;
+  --color-disabled: #64748b;
+}
+
+[data-theme="slate"] {
+  --bg-canvas: #0b1120;
+  --bg-surface: #111827;
+  --bg-elevated: #172033;
+  --bg-table-header: #1e293b;
+  --bg-table-row-alt: rgba(30, 41, 59, 0.35);
+  --bg-table-hover: rgba(56, 189, 248, 0.08);
+  --border-subtle: #243044;
+  --border-strong: #374863;
+  --text-primary: #f8fafc;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+
+  --color-profit: #22c55e;
+  --color-profit-strong: #4ade80;
+  --color-loss: #ef4444;
+  --color-loss-strong: #f87171;
+  --color-buy: #22c55e;
+  --color-sell: #ef4444;
+  --color-risk: #f59e0b;
+  --color-warning: #fbbf24;
+  --color-info: #38bdf8;
+  --color-important: #60a5fa;
+  --color-purple: #c084fc;
+  --color-bid: #38bdf8;
+  --color-ask: #60a5fa;
+  --color-neutral: #f1f5f9;
+  --color-muted: #94a3b8;
+  --color-disabled: #64748b;
+}
+
+html,
+body {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Ensure theme surfaces adapt cleanly across Obsidian, Midnight, and Slate */
+[data-theme] {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+}
+
+[data-theme="midnight"] .bg-\[\#070b12\],
+[data-theme="midnight"] .bg-\[\#090d16\] {
+  background-color: var(--bg-canvas);
+}
+
+[data-theme="midnight"] .bg-\[\#0b101b\],
+[data-theme="midnight"] .bg-\[\#0d131f\] {
+  background-color: var(--bg-surface);
+}
+
+[data-theme="slate"] .bg-\[\#070b12\],
+[data-theme="slate"] .bg-\[\#090d16\] {
+  background-color: var(--bg-canvas);
+}
+
+[data-theme="slate"] .bg-\[\#0b101b\],
+[data-theme="slate"] .bg-\[\#0d131f\] {
+  background-color: var(--bg-surface);
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.terminal-holo-grid {
+  background-image:
+    radial-gradient(circle at 18% 12%, rgba(34, 211, 238, 0.06), transparent 36%),
+    radial-gradient(circle at 82% 8%, rgba(167, 139, 250, 0.05), transparent 34%),
+    linear-gradient(to right, rgba(30, 41, 59, 0.16) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(30, 41, 59, 0.16) 1px, transparent 1px);
+  background-size: auto, auto, 44px 44px, 44px 44px;
+}
+
+/* Global Semantic Utility Classes */
+.text-sem-profit { color: var(--color-profit); }
+.text-sem-profit-strong { color: var(--color-profit-strong); }
+.text-sem-loss { color: var(--color-loss); }
+.text-sem-loss-strong { color: var(--color-loss-strong); }
+.text-sem-buy { color: var(--color-buy); }
+.text-sem-sell { color: var(--color-sell); }
+.text-sem-risk { color: var(--color-risk); }
+.text-sem-warning { color: var(--color-warning); }
+.text-sem-info { color: var(--color-info); }
+.text-sem-important { color: var(--color-important); }
+.text-sem-purple { color: var(--color-purple); }
+.text-sem-bid { color: var(--color-bid); }
+.text-sem-ask { color: var(--color-ask); }
+.text-sem-neutral { color: var(--color-neutral); }
+.text-sem-secondary { color: var(--text-secondary); }
+.text-sem-muted { color: var(--text-muted); }
+.text-sem-disabled { color: var(--color-disabled); }
+
+/* Premium Terminal Surface & Card Components */
+.terminal-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.625rem;
+  box-shadow: 0 4px 18px -6px rgba(2, 6, 23, 0.55);
+  transition: border-color 160ms ease, box-shadow 160ms ease, transform 160ms ease;
+}
+
+.terminal-card:hover {
+  border-color: var(--border-strong);
+}
+
+.terminal-card-elevated {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-strong);
+  border-radius: 0.625rem;
+  box-shadow: 0 8px 24px -8px rgba(2, 6, 23, 0.65);
+}
+
+.terminal-subcard {
+  background-color: var(--bg-canvas);
+  border: 1px solid var(--border-subtle);
+  border-radius: 0.5rem;
+}
+
+/* Data Table Polish */
+.terminal-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+.terminal-table thead th {
+  background-color: var(--bg-table-header);
+  color: var(--text-secondary);
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  border-bottom: 1px solid var(--border-strong);
+}
+
+.terminal-table tbody tr {
+  border-bottom: 1px solid var(--border-subtle);
+  transition: background-color 120ms ease;
+}
+
+.terminal-table tbody tr:nth-child(even) {
+  background-color: var(--bg-table-row-alt);
+}
+
+.terminal-table tbody tr:hover {
+  background-color: var(--bg-table-hover);
+}
+
+/* Animations */
+@keyframes terminalFadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.terminal-enter {
+  animation: terminalFadeIn 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+[data-anim="off"] *,
+[data-anim="off"] *::before,
+[data-anim="off"] *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+}
+
+[data-anim="rich"] .terminal-card:hover {
+  transform: translateY(-1px);
+  border-color: rgba(34, 211, 238, 0.38);
+  box-shadow: 0 8px 24px -8px rgba(8, 145, 178, 0.22);
+}
+
+@keyframes shimmerPulse {
+  0% { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+
+.terminal-skeleton {
+  background: linear-gradient(90deg, var(--bg-surface) 25%, var(--bg-elevated) 50%, var(--bg-surface) 75%);
+  background-size: 200% 100%;
+  animation: shimmerPulse 1.4s infinite linear;
+}
+
+@keyframes flashUp {
+  0% { background-color: rgba(34, 197, 94, 0.24); }
+  100% { background-color: transparent; }
+}
+
+@keyframes flashDown {
+  0% { background-color: rgba(239, 68, 68, 0.24); }
+  100% { background-color: transparent; }
+}
+
+.terminal-flash-up {
+  animation: flashUp 450ms ease-out;
+}
+
+.terminal-flash-down {
+  animation: flashDown 450ms ease-out;
+}
+
+/* Respect user reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* Scrollbar styling */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: var(--bg-canvas);
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}

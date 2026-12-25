@@ -1,0 +1,9 @@
+﻿{
+    "project_root":  "E:\\AI tool for tr",
+    "backend_url":  "http://127.0.0.1:8000",
+    "frontend_url":  "http://127.0.0.1:3000",
+    "mt5_process_name":  "terminal64.exe",
+    "mt5_terminal_path":  "C:\\Program Files\\MetaTrader 5\\terminal64.exe",
+    "auto_open_browser":  true,
+    "poll_interval_sec":  3
+}

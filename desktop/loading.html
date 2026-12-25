@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>AI Autonomous Trading Terminal — Launcher</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: radial-gradient(circle at top, #0f172a 0%, #070b12 70%);
+      color: #e2e8f0;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    }
+    .box {
+      border: 1px solid #1e293b;
+      background: rgba(13, 19, 31, 0.96);
+      padding: 26px 32px;
+      border-radius: 10px;
+      width: 560px;
+      max-width: 94vw;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65);
+    }
+    h1 { font-size: 15px; margin: 0 0 6px; color: #38bdf8; letter-spacing: 0.06em; text-align: center; }
+    .sub { font-size: 11px; color: #64748b; text-align: center; margin: 0 0 14px; }
+    .state-badge {
+      display: inline-block;
+      margin: 0 auto 12px;
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1px solid #0284c7;
+      background: rgba(14, 165, 233, 0.14);
+      color: #7dd3fc;
+      font-size: 10px;
+      font-weight: 700;
+    }
+    .center { text-align: center; }
+    .status-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 12px;
+      color: #cbd5e1;
+      margin-bottom: 14px;
+    }
+    .dot {
+      display: inline-block;
+      width: 10px; height: 10px;
+      border-radius: 50%;
+      background: #22d3ee;
+      margin-right: 10px;
+      animation: pulse 1.2s infinite ease-in-out;
+      flex-shrink: 0;
+    }
+    .dot.error { background: #f43f5e; animation: none; }
+    .dot.ok { background: #10b981; animation: none; }
+    .stages {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      margin-bottom: 10px;
+    }
+    .stage {
+      font-size: 10px;
+      padding: 6px 8px;
+      border-radius: 5px;
+      border: 1px solid #1e293b;
+      background: #090e17;
+      color: #64748b;
+    }
+    .stage.active { border-color: #0284c7; color: #7dd3fc; background: rgba(14, 165, 233, 0.12); }
+    .stage.done { border-color: #059669; color: #6ee7b7; background: rgba(16, 185, 129, 0.1); }
+    .stage.failed { border-color: #e11d48; color: #fda4af; background: rgba(244, 63, 94, 0.14); }
+    .error-box {
+      display: none;
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 6px;
+      border: 1px solid rgba(244, 63, 94, 0.45);
+      background: rgba(136, 19, 55, 0.22);
+      font-size: 11px;
+      text-align: left;
+    }
+    .error-box.visible { display: block; }
+    .error-title { color: #fda4af; font-weight: 700; margin-bottom: 4px; }
+    .error-msg { color: #fecdd3; white-space: pre-wrap; word-break: break-word; max-height: 150px; overflow-y: auto; }
+    .actions { display: flex; gap: 8px; margin-top: 10px; }
+    button {
+      cursor: pointer;
+      border: 1px solid #0284c7;
+      background: rgba(14, 165, 233, 0.18);
+      color: #bae6fd;
+      padding: 6px 12px;
+      border-radius: 5px;
+      font-family: inherit;
+      font-size: 11px;
+      font-weight: 600;
+    }
+    button.secondary { border-color: #334155; background: #0f172a; color: #cbd5e1; }
+    @keyframes pulse { 0%,100% { opacity: 0.3; } 50% { opacity: 1; } }
+  </style>
+</head>
+<body>
+  <div class="box">
+    <h1>AI AUTONOMOUS TRADING TERMINAL</h1>
+    <p class="sub">M01–M24 • MT5 DEMO Safe Mode • Standalone Desktop Workstation</p>
+    <div class="center"><span id="stateBadge" class="state-badge">STARTING_APPLICATION</span></div>
+    <div class="status-row">
+      <span id="dot" class="dot"></span>
+      <span id="status">Starting application...</span>
+    </div>
+    <div class="stages">
+      <div id="st-app" class="stage">1. Starting application</div>
+      <div id="st-backend" class="stage">2. Starting backend</div>
+      <div id="st-db" class="stage">3. Initializing database</div>
+      <div id="st-mt5" class="stage">4. Connecting to MT5 DEMO</div>
+      <div id="st-market" class="stage">5. Initializing market data</div>
+      <div id="st-frontend" class="stage">6. Starting frontend</div>
+      <div id="st-dashboard" class="stage">7. Loading dashboard</div>
+      <div id="st-ready" class="stage">8. Ready</div>
+    </div>
+    <div id="errorBox" class="error-box">
+      <div id="errorTitle" class="error-title">Startup Failed</div>
+      <div id="errorMsg" class="error-msg"></div>
+      <div class="actions">
+        <button id="retryBtn" type="button">Retry Startup</button>
+        <button id="logsBtn" type="button" class="secondary">Open Launcher Log</button>
+      </div>
+    </div>
+  </div>
+  <script>
+    const stageOrder = ["app", "backend", "db", "mt5", "market", "frontend", "dashboard", "ready"];
+    const stateToStage = {
+      STARTING_APPLICATION: "app",
+      BACKEND_STARTING: "backend",
+      INITIALIZING_DATABASE: "db",
+      CONNECTING_MT5: "mt5",
+      INITIALIZING_MARKET_DATA: "market",
+      BACKEND_READY: "market",
+      FRONTEND_STARTING: "frontend",
+      FRONTEND_READY: "frontend",
+      DASHBOARD_LOADING: "dashboard",
+      APPLICATION_READY: "ready",
+    };
+    const statusEl = document.getElementById("status");
+    const badgeEl = document.getElementById("stateBadge");
+    const dotEl = document.getElementById("dot");
+    const errorBox = document.getElementById("errorBox");
+    const errorTitle = document.getElementById("errorTitle");
+    const errorMsg = document.getElementById("errorMsg");
+
+    function updateStages(state, failedStage) {
+      const currentStage = stateToStage[state] || "env";
+      let seenCurrent = false;
+      for (const id of stageOrder) {
+        const el = document.getElementById("st-" + id);
+        if (!el) continue;
+        el.className = "stage";
+        if (failedStage && id === failedStage) {
+          el.classList.add("failed");
+          seenCurrent = true;
+        } else if (id === currentStage) {
+          el.classList.add(state === "BACKEND_READY" || state === "FRONTEND_READY" || state === "APPLICATION_READY" ? "done" : "active");
+          seenCurrent = true;
+        } else if (!seenCurrent) {
+          el.classList.add("done");
+        }
+      }
+    }
+
+    if (window.desktopLauncher) {
+      window.desktopLauncher.onStatus((payload) => {
+        if (!payload) return;
+        if (payload.state) badgeEl.textContent = payload.state;
+        if (payload.message) statusEl.textContent = payload.message;
+        updateStages(payload.state || "STARTING_APPLICATION", payload.failedStage);
+        if (payload.state === "STARTUP_FAILED" || payload.error) {
+          dotEl.className = "dot error";
+          badgeEl.style.borderColor = "#e11d48";
+          badgeEl.style.color = "#fda4af";
+          errorBox.classList.add("visible");
+          errorTitle.textContent = `${payload.service || "Service"} Failed (${payload.failedStage || "startup"})`;
+          errorMsg.textContent = payload.error || "Unknown startup error.";
+        } else if (payload.state === "APPLICATION_READY") {
+          dotEl.className = "dot ok";
+          errorBox.classList.remove("visible");
+        } else {
+          dotEl.className = "dot";
+          badgeEl.style.borderColor = "#0284c7";
+          badgeEl.style.color = "#7dd3fc";
+          errorBox.classList.remove("visible");
+        }
+      });
+
+      document.getElementById("retryBtn").addEventListener("click", () => {
+        errorBox.classList.remove("visible");
+        dotEl.className = "dot";
+        statusEl.textContent = "Retrying startup...";
+        void window.desktopLauncher.retryStartup();
+      });
+
+      document.getElementById("logsBtn").addEventListener("click", () => {
+        void window.desktopLauncher.openLogs();
+      });
+    }
+  </script>
+</body>
+</html>
