@@ -40,6 +40,14 @@ from app.core.prospective_learning_engine import (
     PROSPECTIVE_LEARNING_VERSION,
     SAFETY_LOCK as LEARN_SAFETY_LOCK,
 )
+from app.core.trading_journal_engine import (
+    TRADING_JOURNAL_VERSION,
+    SAFETY_LOCK as JOURNAL_SAFETY_LOCK,
+    create_manual_account,
+    ensure_journal_schema,
+    format_moti_journal_summary,
+    record_manual_trade,
+)
 
 router = APIRouter(prefix="/api/v1/capital", tags=["Personal Capital"])
 
@@ -438,3 +446,82 @@ def get_learning_status():
         "latest_experiment": summary,
         "execution_allowed": False,
     }
+
+
+@router.get("/journal/status")
+def get_journal_status(request: Request):
+    """Read-only Phase 36 trading journal status, environment counts & safety lock."""
+    import json as _json
+    from pathlib import Path
+    services = request.app.state.services
+    manual_accounts = 0
+    manual_trades = 0
+    try:
+        conn = services.sqlite._connect()
+        try:
+            ensure_journal_schema(conn)
+            manual_accounts = int(conn.execute("SELECT COUNT(*) FROM p36_journal_accounts").fetchone()[0])
+            manual_trades = int(conn.execute("SELECT COUNT(*) FROM p36_journal_trades").fetchone()[0])
+        finally:
+            conn.close()
+    except Exception:
+        pass
+    audit = None
+    p = Path(r"E:\AI tool for tr\scratch\phase36_journal_results.json")
+    if p.exists():
+        try:
+            audit = _json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            pass
+    return {
+        "engine_version": TRADING_JOURNAL_VERSION,
+        "safety_lock": dict(JOURNAL_SAFETY_LOCK),
+        "manual_accounts": manual_accounts,
+        "manual_trades": manual_trades,
+        "binance_history_status": "AUTHENTICATION_REQUIRED",
+        "latest_audit": audit.get("history_audit") if audit else None,
+        "moti_summary": audit.get("moti_summary") if audit else None,
+        "execution_allowed": False,
+    }
+
+
+@router.post("/journal/accounts")
+def post_manual_journal_account(payload: dict, request: Request):
+    """Create a manual unverified journal account profile (no API keys, no orders)."""
+    services = request.app.state.services
+    conn = services.sqlite._connect()
+    try:
+        return create_manual_account(
+            conn=conn,
+            account_name=str(payload["account_name"]),
+            environment=str(payload.get("environment", "MANUAL_REAL_ACCOUNT")),
+            venue=str(payload.get("venue", "BINANCE_FUTURES")),
+            currency=str(payload.get("currency", "USDT")),
+            starting_balance=payload.get("starting_balance", "0"),
+            max_risk_per_trade_pct=float(payload.get("max_risk_per_trade_pct", 1.0)),
+        )
+    finally:
+        conn.close()
+
+
+@router.post("/journal/trades")
+def post_manual_journal_trade(payload: dict, request: Request):
+    """Record a manual journal trade (never submits any broker order)."""
+    services = request.app.state.services
+    conn = services.sqlite._connect()
+    try:
+        return record_manual_trade(
+            conn=conn,
+            account_id=str(payload["account_id"]),
+            environment=str(payload.get("environment", "MANUAL_REAL_ACCOUNT")),
+            venue=str(payload.get("venue", "BINANCE_FUTURES")),
+            instrument=str(payload["instrument"]),
+            direction=str(payload["direction"]),
+            entry_price=payload["entry_price"],
+            entry_qty=payload["entry_qty"],
+            initial_risk_amount=payload.get("initial_risk_amount"),
+            has_causal_feature_snapshot=bool(payload.get("has_causal_feature_snapshot", False)),
+            notes=str(payload.get("notes", "")),
+        )
+    finally:
+        conn.close()
