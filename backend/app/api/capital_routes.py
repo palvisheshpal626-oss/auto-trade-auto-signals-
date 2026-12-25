@@ -21,6 +21,7 @@ from app.core.capital_protection_engine import (
 from app.core.trade_management_engine import evaluate_position_management
 from app.core.cross_market_engine import CROSS_MARKET_VERSION, SECTOR_MAP_V1, classify_systemic_risk
 from app.core.alpha_discovery_engine import ALPHA_ENGINE_VERSION, ensure_alpha_schema
+from app.core.strategy_tournament_engine import TOURNAMENT_VERSION, ensure_tournament_schema
 
 router = APIRouter(prefix="/api/v1/capital", tags=["Personal Capital"])
 
@@ -221,6 +222,36 @@ def get_alpha_status(request: Request):
         "engine_version": ALPHA_ENGINE_VERSION,
         "registered_factors": factor_count,
         "historically_promising": promising_count,
+        "auto_promotion_applied": False,
+        "execution_allowed": False,
+    }
+
+
+@router.get("/strategies/tournament")
+def get_strategy_tournament(request: Request):
+    """Read-only latest persisted strategy tournament summary."""
+    services = request.app.state.services
+    latest = None
+    try:
+        conn = services.sqlite._connect()
+        try:
+            ensure_tournament_schema(conn)
+            row = conn.execute(
+                "SELECT run_id, dataset_ref, total_candidates, eligible_count, best_candidate, created_at_utc "
+                "FROM cf_strategy_tournament_runs ORDER BY created_at_utc DESC LIMIT 1"
+            ).fetchone()
+            if row:
+                latest = {
+                    "run_id": row[0], "dataset_ref": row[1], "total_candidates": int(row[2]),
+                    "eligible_count": int(row[3]), "best_candidate": row[4], "created_at_utc": row[5],
+                }
+        finally:
+            conn.close()
+    except Exception:
+        pass
+    return {
+        "engine_version": TOURNAMENT_VERSION,
+        "latest_run": latest,
         "auto_promotion_applied": False,
         "execution_allowed": False,
     }
