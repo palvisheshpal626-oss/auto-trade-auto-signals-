@@ -242,6 +242,33 @@ def compute_transparent_rank(
     return round(sum(breakdown.values()), 2), breakdown
 
 
+def format_calibration_rejection_reason(
+    cal_status: str,
+    sample_size: int,
+    min_floor: int = 30,
+) -> str:
+    """Return a structured, non-contradictory explanation for non-CALIBRATED states."""
+    st = (cal_status or "UNAVAILABLE").upper()
+    n = int(sample_size or 0)
+    floor = int(min_floor or 30)
+    if st == "PRELIMINARY_CALIBRATION":
+        return (
+            f"Calibration status is PRELIMINARY_CALIBRATION (n={n} resolved >= {floor} floor; "
+            f"full CALIBRATED promotion requires independent OOS validation, 60+ clusters, and positive BSS)."
+        )
+    if st == "BACKTEST_OOS_ONLY":
+        return (
+            f"Calibration status is BACKTEST_OOS_ONLY (n={n}/{floor} live forward trades; "
+            f"historical backtest OOS exists but prospective forward calibration is incomplete)."
+        )
+    if n < floor:
+        return f"Calibrated probability UNAVAILABLE (n={n} < {floor} required resolved forward trades)."
+    return (
+        f"Calibration status is {st} (n={n}, floor={floor}; "
+        f"calibration quality checks not yet passed)."
+    )
+
+
 def compute_adaptive_ttl_hours(timeframe: str, strategy_id: str) -> float:
     """Return timeframe- and strategy-appropriate signal validity / holding TTL (hours).
 
@@ -642,7 +669,13 @@ class FuturesSignalStore:
             if val_status != "VALIDATED_OOS":
                 rej.append(f"Strategy validation status is {val_status} (shadow-only until OOS validated).")
             if cal_status != "CALIBRATED":
-                rej.append(f"Calibrated probability UNAVAILABLE ({cal_model.get('sample_size', 0)}/{cal_model.get('min_floor_required', 30)} resolved forward trades).")
+                rej.append(
+                    format_calibration_rejection_reason(
+                        cal_status,
+                        int(cal_model.get("sample_size", 0) or 0),
+                        int(cal_model.get("min_floor_required", 30) or 30),
+                    )
+                )
 
         rank_score, rank_breakdown = compute_transparent_rank(
             meta=meta,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Activity, BarChart3, Play, RefreshCw, ShieldAlert, TrendingDown, TrendingUp } from "lucide-react";
 import {
@@ -437,53 +437,85 @@ export default function CryptoFuturesPage() {
   const [busy, setBusy] = useState(false);
   const [btBusy, setBtBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const reqSeqRef = useRef(0);
+  const inFlightRef = useRef(false);
+  const abortRef = useRef<AbortController | null>(null);
 
   const loadAll = useCallback(async () => {
+    if (inFlightRef.current) return;
+    inFlightRef.current = true;
+    const seq = ++reqSeqRef.current;
+    abortRef.current?.abort();
+    const ctrl = new AbortController();
+    abortRef.current = ctrl;
+
+    const fetchWithTimeout = async (url: string, label: string, timeoutMs = 12000) => {
+      const tCtrl = new AbortController();
+      const onParentAbort = () => tCtrl.abort();
+      ctrl.signal.addEventListener("abort", onParentAbort, { once: true });
+      const timer = setTimeout(() => tCtrl.abort(), timeoutMs);
+      try {
+        const res = await fetch(url, { cache: "no-store", signal: tCtrl.signal });
+        if (!res.ok) throw new Error(`${label}: HTTP ${res.status}`);
+        return await res.json();
+      } finally {
+        clearTimeout(timer);
+        ctrl.signal.removeEventListener("abort", onParentAbort);
+      }
+    };
+
     try {
-      setErr(null);
       const base = getApiBaseUrl();
-      const [ovR, symR, sigR, valR, gtR, fcR, oppR, covR, confR, jobR, ablR, scrR, r192R, dmR, mlR] = await Promise.all([
-        fetch(`${base}/api/v1/crypto-futures/overview`, { cache: "no-store" }),
-        fetch(`${base}/api/v1/crypto-futures/symbols?limit=100`, { cache: "no-store" }),
-        fetch(`${base}/api/v1/crypto-futures/signals?direction=${encodeURIComponent(dirFilter)}&limit=300`, { cache: "no-store" }),
-        fetch(`${base}/api/v1/crypto-futures/validations`, { cache: "no-store" }),
-        fetch(`${base}/api/v1/crypto-futures/readiness-gates`, { cache: "no-store" }),
-        fetch(`${base}/api/v1/crypto-futures/fincept-research`, { cache: "no-store" }),
-        fetch(`${base}/api/v1/crypto-futures/opportunity-view?include_history=true&limit_signals=500`, { cache: "no-store" }),
-        fetch(`${base}/api/v1/crypto-futures/coverage`, { cache: "no-store" }),
-        fetch(`${base}/api/v1/crypto-futures/conflicts`, { cache: "no-store" }),
-        fetch(`${base}/api/v1/crypto-futures/research-jobs?limit=10`, { cache: "no-store" }),
-        fetch(`${base}/api/v1/crypto-futures/ablations?limit=60`, { cache: "no-store" }),
-        fetch(`${base}/api/v1/crypto-futures/universe-screen?limit=600`, { cache: "no-store" }),
-        fetch(`${base}/api/v1/crypto-futures/research-19-2`, { cache: "no-store" }),
-        fetch(`${base}/api/v1/exchange/binance-futures/status`, { cache: "no-store" }),
-        fetch(`${base}/api/v1/crypto-futures/ml-phase20-2`, { cache: "no-store" }),
-      ]);
-      if (!ovR.ok) throw new Error(`HTTP ${ovR.status} loading overview`);
-      setOverview((await ovR.json()) as OverviewData);
-      if (symR.ok) setAnalyses(((await symR.json()) as { items: SymbolAnalysisRow[] }).items || []);
-      if (sigR.ok) setSignals(((await sigR.json()) as { signals: FuturesSignalRow[] }).signals || []);
-      if (valR.ok) setValidations(((await valR.json()) as { validations: ValidationRow[] }).validations || []);
-      if (gtR.ok) setGates((await gtR.json()) as typeof gates);
-      if (fcR.ok) setFincept((await fcR.json()) as FinceptBundle);
-      if (oppR.ok) setOppView((await oppR.json()) as OpportunityViewPayload);
-      if (covR.ok) setCoverage((await covR.json()) as Record<string, unknown>);
-      if (confR.ok) setConflicts((await confR.json()) as typeof conflicts);
-      if (jobR.ok) setResearchJobs(((await jobR.json()) as { jobs: typeof researchJobs }).jobs || []);
-      if (ablR.ok) setAblations(((await ablR.json()) as { ablations: typeof ablations }).ablations || []);
-      if (scrR.ok) setUniverseScreen((await scrR.json()) as typeof universeScreen);
-      if (r192R.ok) setResearch192((await r192R.json()) as typeof research192);
-      if (dmR.ok) setDemoStatus((await dmR.json()) as typeof demoStatus);
-      if (mlR.ok) setMl202((await mlR.json()) as typeof ml202);
-    } catch (e) {
-      setErr(e instanceof Error ? e.message : "Failed to load Crypto Futures data");
+      const endpoints: Array<{ label: string; url: string; apply: (d: unknown) => void }> = [
+        { label: "overview", url: `${base}/api/v1/crypto-futures/overview`, apply: (d) => setOverview(d as OverviewData) },
+        { label: "symbols", url: `${base}/api/v1/crypto-futures/symbols?limit=100`, apply: (d) => setAnalyses(((d as { items?: SymbolAnalysisRow[] }).items) || []) },
+        { label: "signals", url: `${base}/api/v1/crypto-futures/signals?direction=${encodeURIComponent(dirFilter)}&limit=300`, apply: (d) => setSignals(((d as { signals?: FuturesSignalRow[] }).signals) || []) },
+        { label: "validations", url: `${base}/api/v1/crypto-futures/validations`, apply: (d) => setValidations(((d as { validations?: ValidationRow[] }).validations) || []) },
+        { label: "readiness-gates", url: `${base}/api/v1/crypto-futures/readiness-gates`, apply: (d) => setGates(d as typeof gates) },
+        { label: "fincept-research", url: `${base}/api/v1/crypto-futures/fincept-research`, apply: (d) => setFincept(d as FinceptBundle) },
+        { label: "opportunity-view", url: `${base}/api/v1/crypto-futures/opportunity-view?include_history=true&limit_signals=500`, apply: (d) => setOppView(d as OpportunityViewPayload) },
+        { label: "coverage", url: `${base}/api/v1/crypto-futures/coverage`, apply: (d) => setCoverage(d as Record<string, unknown>) },
+        { label: "conflicts", url: `${base}/api/v1/crypto-futures/conflicts`, apply: (d) => setConflicts(d as typeof conflicts) },
+        { label: "research-jobs", url: `${base}/api/v1/crypto-futures/research-jobs?limit=10`, apply: (d) => setResearchJobs(((d as { jobs?: typeof researchJobs }).jobs) || []) },
+        { label: "ablations", url: `${base}/api/v1/crypto-futures/ablations?limit=60`, apply: (d) => setAblations(((d as { ablations?: typeof ablations }).ablations) || []) },
+        { label: "universe-screen", url: `${base}/api/v1/crypto-futures/universe-screen?limit=600`, apply: (d) => setUniverseScreen(d as typeof universeScreen) },
+        { label: "research-19-2", url: `${base}/api/v1/crypto-futures/research-19-2`, apply: (d) => setResearch192(d as typeof research192) },
+        { label: "demo-status", url: `${base}/api/v1/exchange/binance-futures/status`, apply: (d) => setDemoStatus(d as typeof demoStatus) },
+        { label: "ml-phase20-2", url: `${base}/api/v1/crypto-futures/ml-phase20-2`, apply: (d) => setMl202(d as typeof ml202) },
+      ];
+
+      const settled = await Promise.allSettled(
+        endpoints.map((ep) => fetchWithTimeout(ep.url, ep.label))
+      );
+
+      // Ignore stale responses if a newer refresh superseded this one or component unmounted
+      if (seq !== reqSeqRef.current || ctrl.signal.aborted) return;
+
+      const failed: string[] = [];
+      settled.forEach((res, i) => {
+        if (res.status === "fulfilled") {
+          endpoints[i].apply(res.value);
+        } else {
+          const msg = res.reason instanceof Error ? res.reason.message : `${endpoints[i].label}: failed`;
+          failed.push(msg);
+        }
+      });
+      setErr(failed.length > 0 ? `Partial refresh failure (${failed.length}/${endpoints.length}): ${failed.slice(0, 4).join("; ")}${failed.length > 4 ? "..." : ""}` : null);
+    } finally {
+      if (seq === reqSeqRef.current) {
+        inFlightRef.current = false;
+      }
     }
   }, [dirFilter]);
 
   useEffect(() => {
     void loadAll();
     const id = setInterval(() => void loadAll(), 15000);
-    return () => clearInterval(id);
+    return () => {
+      clearInterval(id);
+      abortRef.current?.abort();
+      inFlightRef.current = false;
+    };
   }, [loadAll]);
 
   const runScan = async () => {
