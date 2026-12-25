@@ -48,6 +48,13 @@ from app.core.trading_journal_engine import (
     format_moti_journal_summary,
     record_manual_trade,
 )
+from app.core.moti_assistant_core import (
+    MOTI_ASSISTANT_VERSION,
+    MOTI_TOOL_REGISTRY,
+    SAFETY_LOCK as MOTI_SAFETY_LOCK,
+    answer_moti_query,
+    persist_moti_turn,
+)
 
 router = APIRouter(prefix="/api/v1/capital", tags=["Personal Capital"])
 
@@ -525,3 +532,36 @@ def post_manual_journal_trade(payload: dict, request: Request):
         )
     finally:
         conn.close()
+
+
+@router.get("/moti/status")
+def get_moti_status():
+    """Read-only Phase 37 MOTI assistant status, tool registry & physical acceptance flags."""
+    return {
+        "engine_version": MOTI_ASSISTANT_VERSION,
+        "safety_lock": dict(MOTI_SAFETY_LOCK),
+        "tools_registered": len(MOTI_TOOL_REGISTRY),
+        "physical_wakeword_acceptance": "PENDING_OPERATOR_TEST",
+        "physical_speaker_acceptance": "PENDING_OPERATOR_CONFIRMATION",
+        "execution_allowed": False,
+    }
+
+
+@router.post("/moti/ask")
+def post_moti_ask(payload: dict, request: Request):
+    """Grounded, non-executing MOTI conversational query backed by persisted Phase 31-36 evidence."""
+    text = str(payload.get("text", "")).strip()
+    if not text:
+        return {"status": "EMPTY_QUERY", "execution_allowed": False}
+    conv_id = str(payload.get("conversation_id", "default"))
+    ctx = payload.get("context") if isinstance(payload.get("context"), dict) else {}
+    res = answer_moti_query(text, context=ctx)
+    try:
+        conn = request.app.state.services.sqlite._connect()
+        try:
+            persist_moti_turn(conn, conv_id, text, res)
+        finally:
+            conn.close()
+    except Exception:
+        pass
+    return res

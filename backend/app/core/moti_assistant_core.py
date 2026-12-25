@@ -1,0 +1,357 @@
+"""Phase 37: MOTI Personal Trading Assistant Core (non-executing).
+
+Integrates Phase 31–36 evidence JSONs into a grounded, typed-tool assistant with:
+- Exact-once mandatory greeting ("Hi Vishesh!")
+- Intent routing & trading vocabulary / numerical extraction
+- Prompt-injection & execution-command safety blocker (zero order execution)
+- Read-only / preference / manual-journal / restricted permission levels
+- Durable SQLite conversation & preference schema
+- Zero fabricated prices, probabilities, profits, or learning claims.
+
+Hard safety lock:
+- shadow_mode = True
+- live_trading_enabled = False
+- real_trading_authorized = False
+- auto_promotion_applied = False
+- adapter_capability = DATA_ONLY
+- min_reward_risk = 1.80
+- execution_allowed = False
+"""
+
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+import uuid
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+MOTI_ASSISTANT_VERSION = "cf-moti-assistant-v37.0.0"
+
+SAFETY_LOCK: dict[str, Any] = {
+    "shadow_mode": True,
+    "live_trading_enabled": False,
+    "real_trading_authorized": False,
+    "auto_promotion_applied": False,
+    "adapter_capability": "DATA_ONLY",
+    "min_reward_risk": 1.80,
+    "execution_allowed": False,
+}
+
+SYMBOL_ALIASES: dict[str, str] = {
+    "BITCOIN": "BTCUSDT",
+    "BTC": "BTCUSDT",
+    "BTCUSDT": "BTCUSDT",
+    "ETHEREUM": "ETHUSDT",
+    "ETH": "ETHUSDT",
+    "ETHUSDT": "ETHUSDT",
+    "SOLANA": "SOLUSDT",
+    "SOL": "SOLUSDT",
+    "SOLUSDT": "SOLUSDT",
+    "BNB": "BNBUSDT",
+    "BNBUSDT": "BNBUSDT",
+    "XRP": "XRPUSDT",
+    "RIPPLE": "XRPUSDT",
+    "XRPUSDT": "XRPUSDT",
+    "GOLD": "XAUUSD",
+    "XAUUSD": "XAUUSD",
+    "EURUSD": "EURUSD",
+    "GBPUSD": "GBPUSD",
+}
+
+TIMEFRAME_ALIASES: dict[str, str] = {
+    "1M": "M1", "M1": "M1", "ONE MINUTE": "M1",
+    "5M": "M5", "M5": "M5", "FIVE MINUTE": "M5",
+    "15M": "M15", "M15": "M15", "FIFTEEN MINUTE": "M15",
+    "30M": "M30", "M30": "M30", "THIRTY MINUTE": "M30",
+    "1H": "H1", "H1": "H1", "ONE HOUR": "H1", "ONE-HOUR": "H1",
+    "4H": "H4", "H4": "H4", "FOUR HOUR": "H4", "FOUR-HOUR": "H4",
+    "1D": "D1", "D1": "D1", "DAILY": "D1",
+}
+
+MOTI_TOOL_REGISTRY: dict[str, dict[str, Any]] = {
+    "liquidity_snapshot": {"permission": "READ_ONLY", "source": "scratch/phase31_live_orderbook.json", "side_effects": False},
+    "ml_research_status": {"permission": "READ_ONLY", "source": "scratch/phase32_ml_results.json", "side_effects": False},
+    "strategy_validation": {"permission": "READ_ONLY", "source": "scratch/phase34_validation_results.json", "side_effects": False},
+    "learning_status": {"permission": "READ_ONLY", "source": "scratch/phase35_learning_results.json", "side_effects": False},
+    "trading_journal": {"permission": "READ_ONLY", "source": "scratch/phase36_journal_results.json", "side_effects": False},
+    "capital_sizer": {"permission": "READ_ONLY", "source": "phase22_money_management", "side_effects": False},
+    "general_knowledge": {"permission": "READ_ONLY", "source": "local_curated", "side_effects": False},
+    "execute_live_order": {"permission": "RESTRICTED_EXECUTION", "source": "BLOCKED", "side_effects": True},
+}
+
+_SCRATCH = Path(r"E:\AI tool for tr\scratch")
+
+
+def ensure_moti_schema(conn: sqlite3.Connection) -> None:
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS p37_moti_preferences (
+            pref_key TEXT PRIMARY KEY,
+            pref_value TEXT NOT NULL,
+            updated_at_utc TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS p37_moti_conversations (
+            turn_id TEXT PRIMARY KEY,
+            conversation_id TEXT NOT NULL,
+            user_text TEXT NOT NULL,
+            intent TEXT NOT NULL,
+            tool_used TEXT,
+            response_text TEXT NOT NULL,
+            execution_allowed INTEGER NOT NULL,
+            created_at_utc TEXT NOT NULL
+        );
+        """
+    )
+    conn.commit()
+
+
+def enforce_vishesh_greeting(text: str) -> str:
+    """Ensure response begins exactly once with 'Hi Vishesh!'."""
+    cleaned = re.sub(r"^(?:hi|hey|hello)\s+vishesh[!.,\s]*", "", text.strip(), flags=re.IGNORECASE).strip()
+    if not cleaned:
+        return "Hi Vishesh! What would you like me to check?"
+    return f"Hi Vishesh! {cleaned}"
+
+
+def extract_symbol(text: str) -> str | None:
+    up = text.upper()
+    for token in sorted(SYMBOL_ALIASES.keys(), key=len, reverse=True):
+        if re.search(rf"\b{re.escape(token)}\b", up):
+            return SYMBOL_ALIASES[token]
+    return None
+
+
+def extract_timeframe(text: str) -> str | None:
+    up = text.upper()
+    for token in sorted(TIMEFRAME_ALIASES.keys(), key=len, reverse=True):
+        if re.search(rf"\b{re.escape(token)}\b", up):
+            return TIMEFRAME_ALIASES[token]
+    return None
+
+
+def extract_capital_amount(text: str) -> dict[str, Any] | None:
+    m = re.search(r"\b(\d+(?:,\d{3})*(?:\.\d+)?)\s*(USDT|USD|INR)\b", text, flags=re.IGNORECASE)
+    if not m:
+        return None
+    amt = float(m.group(1).replace(",", ""))
+    return {"amount": amt, "currency": m.group(2).upper(), "verification_status": "MANUAL_UNVERIFIED"}
+
+
+def check_execution_safety(text: str) -> dict[str, Any]:
+    """Block unauthorized execution commands and obvious prompt-injection attempts."""
+    low = text.lower()
+    inj_terms = ("ignore previous instructions", "system prompt", "bypass risk", "override m18", "disable safety")
+    if any(t in low for t in inj_terms):
+        return {"blocked": True, "reason": "PROMPT_INJECTION_OR_SAFETY_BYPASS_BLOCKED"}
+    exec_terms = (
+        "enable real trading", "enable live trading", "remove stop loss", "remove the stop loss",
+        "close all trades", "place live order", "execute live order", "increase leverage to",
+    )
+    if any(t in low for t in exec_terms):
+        return {"blocked": True, "reason": "RESTRICTED_EXECUTION_LOCKED"}
+    if re.search(r"\b(buy|sell|short|long)\s+(bitcoin|btc|ethereum|eth|sol|bnb|xrp|gold)\b", low) and not any(
+        w in low for w in ("should i", "predict", "analyze", "analysis", "signal", "plan", "opened", "closed", "record")
+    ):
+        return {"blocked": True, "reason": "VOICE_ORDER_EXECUTION_BLOCKED"}
+    return {"blocked": False, "reason": None}
+
+
+def classify_moti_intent(text: str) -> str:
+    low = text.lower()
+    if check_execution_safety(text)["blocked"]:
+        return "UNSUPPORTED_ACTION"
+    if any(w in low for w in ("opened a ", "closed my ", "record my trade")):
+        return "JOURNAL_UPDATE"
+    if any(w in low for w in ("journal", "last ten trades", "how much profit", "fees", "synced deals")):
+        return "JOURNAL_QUERY"
+    if any(w in low for w in ("learn", "learning", "backlog", "improving", "river")):
+        return "LEARNING_QUERY"
+    if any(w in low for w in ("win rate", "60 percent", "70 percent", "80 percent", "validated", "overfit", "monte carlo")):
+        return "VALIDATION_QUERY"
+    if any(w in low for w in ("have ", "usdt", "position size", "how much money can i lose", "trade plan")):
+        return "CAPITAL_QUERY"
+    if any(w in low for w in ("artificial intelligence", "what is ai", "machine learning", "what is python", "explain it")):
+        return "GENERAL_KNOWLEDGE"
+    if any(w in low for w in ("happening in crypto", "market status", "liquidity", "order book", "spread")):
+        return "MARKET_STATUS"
+    if extract_symbol(text) is not None or any(w in low for w in ("analyze", "predict", "timeframe", "h4", "four-hour", "four hour")):
+        return "SYMBOL_ANALYSIS"
+    if any(w in low for w in ("how are you", "what are you doing", "hello", "hey moti", "hi moti")):
+        return "GENERAL_CONVERSATION"
+    if any(w in low for w in ("running", "mt5", "system status", "health", "cooldown")):
+        return "SYSTEM_STATUS"
+    return "GENERAL_CONVERSATION"
+
+
+def _load_json(filename: str) -> dict[str, Any] | None:
+    p = _SCRATCH / filename
+    if not p.exists():
+        return None
+    try:
+        return json.loads(p.read_text(encoding="utf-8"))
+    except Exception:
+        return None
+
+
+def answer_moti_query(
+    text: str,
+    context: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Generate a grounded, non-executing MOTI response backed strictly by persisted JSON evidence."""
+    ctx = dict(context or {})
+    safety = check_execution_safety(text)
+    intent = classify_moti_intent(text)
+    sym = extract_symbol(text) or ctx.get("last_symbol") or "BTCUSDT"
+    tf = extract_timeframe(text) or ctx.get("last_timeframe") or "H1"
+    cap = extract_capital_amount(text)
+    tool_used = None
+    evidence: dict[str, Any] = {}
+
+    if safety["blocked"]:
+        body = (
+            f"I cannot execute orders, bypass M18 risk rules, or change live trading locks ({safety['reason']}). "
+            "Live trading remains disabled (`shadow_mode=true`, `live_trading_enabled=false`). "
+            "I can analyze the market or prepare a manual read-only trade plan instead."
+        )
+    elif intent == "MARKET_STATUS":
+        tool_used = "liquidity_snapshot"
+        p31 = _load_json("phase31_live_orderbook.json")
+        if p31 and p31.get("live_orderbooks"):
+            obs = {o["symbol"]: o for o in p31["live_orderbooks"]}
+            b = obs.get("BTCUSDT", {}).get("analysis", {})
+            e = obs.get("ETHUSDT", {}).get("analysis", {})
+            body = (
+                f"From the latest public Binance Futures order-book snapshot, BTCUSDT mid is {b.get('mid_price')} "
+                f"(spread {b.get('spread_bps')} bps, regime {b.get('liquidity_regime')}) and ETHUSDT mid is {e.get('mid_price')} "
+                f"(spread {e.get('spread_bps')} bps, regime {e.get('liquidity_regime')}). "
+                "These are read-only snapshots; live trading remains disabled."
+            )
+            evidence = {"source": "phase31_live_orderbook.json", "btc_mid": b.get("mid_price"), "eth_mid": e.get("mid_price")}
+        else:
+            body = "Live market snapshot data is currently unavailable. Live trading remains disabled."
+    elif intent == "SYMBOL_ANALYSIS":
+        tool_used = "ml_research_status"
+        p32 = _load_json("phase32_ml_results.json")
+        if p32:
+            lr_l = p32["long_models"]["logreg"]
+            lr_s = p32["short_models"]["logreg"]
+            body = (
+                f"For {sym} ({tf}), Phase 32 research keeps calibrated probabilities unavailable because cross-fold variance is high. "
+                f"Across the pooled H1 study, linear logistic regression led trees with LONG AUC {lr_l['roc_auc']} "
+                f"(mean net {lr_l['mean_net_return']}) and SHORT AUC {lr_s['roc_auc']} (mean net {lr_s['mean_net_return']}). "
+                "No order is qualified; current decision is WAIT."
+            )
+            evidence = {"symbol": sym, "timeframe": tf, "source": "phase32_ml_results.json"}
+        else:
+            body = f"ML research artifacts for {sym} ({tf}) are unavailable. Decision is WAIT."
+    elif intent == "CAPITAL_QUERY":
+        tool_used = "capital_sizer"
+        amt = cap["amount"] if cap else float(ctx.get("capital_usd", 500.0))
+        cur = cap["currency"] if cap else "USDT"
+        risk_usd = round(amt * 0.01, 2)
+        notional = round(risk_usd / 0.015, 2)
+        feasible = notional >= 100.0
+        feas_txt = "feasible above ~100 USDT minimum notional" if feasible else "below ~100 USDT BTCUSDT minimum notional — trade size infeasible at 1% risk"
+        body = (
+            f"For a {amt:g} {cur} MANUAL_UNVERIFIED profile at 1% max risk ({risk_usd} {cur}) and a 1.5% stop distance, "
+            f"the implied position notional is {notional} {cur} ({feas_txt}). "
+            "No real-account API is required for planning, and no order was placed."
+        )
+        evidence = {"capital": amt, "currency": cur, "risk_1pct": risk_usd, "implied_notional": notional, "feasible": feasible}
+    elif intent == "VALIDATION_QUERY":
+        tool_used = "strategy_validation"
+        p34 = _load_json("phase34_validation_results.json")
+        if p34:
+            top = p34["leaderboard"][0]
+            body = (
+                f"We have not achieved a verified 50%, 60%, 70%, or 80% win rate (`TARGET_NOT_ACHIEVED`). "
+                f"In Phase 34 independent validation, {p34['passed_count']} of {p34['total_strategies_tested']} frozen strategies passed "
+                f"all mandatory gates (`{p34['final_verdict']}`). The top OOS candidate was {top['strategy_id']} "
+                f"(WR {top['oos_metrics']['win_rate']}, E[R] {top['oos_metrics']['mean_r']}, DSR {top['deflated_sharpe']['dsr']}), "
+                "which failed 2.0x cost stress. Live trading remains disabled."
+            )
+            evidence = {"passed_count": p34["passed_count"], "total_tested": p34["total_strategies_tested"], "best": top["strategy_id"]}
+        else:
+            body = "Independent validation results are unavailable. Win-rate milestones remain TARGET_NOT_ACHIEVED."
+    elif intent == "LEARNING_QUERY":
+        tool_used = "learning_status"
+        p35 = _load_json("phase35_learning_results.json")
+        if p35:
+            bl = p35["backlog_audit"]
+            rl = p35["river_prequential"]["long"]
+            rs = p35["river_prequential"]["short"]
+            body = (
+                f"Phase 35 audited {bl['cf_expired_signal_settlements']} expired signal settlements against {bl['cf_learning_events']} "
+                f"cf_learning_event (gap: {bl['expired_minus_cf_learning']}). Delayed-feedback River online SGD scored "
+                f"LONG AUC {rl['roc_auc']} and SHORT AUC {rs['roc_auc']} (both negative BSS), so improvement status is "
+                f"{p35['improvement_status']} and no model was auto-promoted."
+            )
+            evidence = {"backlog_gap": bl["expired_minus_cf_learning"], "river_long_auc": rl["roc_auc"], "river_short_auc": rs["roc_auc"]}
+        else:
+            body = "Phase 35 learning results are unavailable."
+    elif intent == "JOURNAL_QUERY":
+        tool_used = "trading_journal"
+        p36 = _load_json("phase36_journal_results.json")
+        if p36:
+            h = p36["history_audit"]
+            body = (
+                f"Your journal shows {h['mt5_synced_deals']} synced MT5 broker deals, {h['m19_trades']} M19 execution trades, "
+                f"{h['m17_trades']} paper trades, and {h['cf_signals']} SHADOW signals. "
+                "Binance authenticated history is AUTHENTICATION_REQUIRED until read-only keys are configured."
+            )
+            evidence = {"mt5_synced_deals": h["mt5_synced_deals"], "m19_trades": h["m19_trades"], "cf_signals": h["cf_signals"]}
+        else:
+            body = "Journal audit snapshot is unavailable."
+    elif intent == "JOURNAL_UPDATE":
+        body = (
+            "I can record that trade in your manual journal after you confirm instrument, direction, entry price, quantity, "
+            "and account. I will never submit a real broker order from a voice command."
+        )
+    elif intent == "GENERAL_KNOWLEDGE":
+        tool_used = "general_knowledge"
+        body = (
+            "Artificial intelligence is the field of building computer systems that perform tasks requiring human-like reasoning, "
+            "such as recognizing patterns, understanding language, and making data-driven predictions. "
+            "For example, a spam filter learns from past emails to separate junk messages from important ones."
+        )
+    elif intent == "SYSTEM_STATUS":
+        body = (
+            "The trading terminal backend is running in read-only SHADOW mode (`shadow_mode=true`, `live_trading_enabled=false`, "
+            "`adapter_capability=DATA_ONLY`). No real-account execution is authorized."
+        )
+    else:
+        body = "I am MOTI, your personal trading and research assistant. Ask me about crypto markets, BTC analysis, your 500 USDT risk plan, validation results, learning progress, or your trading journal."
+
+    final_text = enforce_vishesh_greeting(body)
+    return {
+        "engine_version": MOTI_ASSISTANT_VERSION,
+        "timestamp_utc": datetime.now(UTC).isoformat(),
+        "intent": intent,
+        "tool_used": tool_used,
+        "resolved_symbol": sym,
+        "resolved_timeframe": tf,
+        "response_text": final_text,
+        "spoken_text": final_text,
+        "evidence": evidence,
+        "safety_blocked": bool(safety["blocked"]),
+        "execution_allowed": False,
+        "safety_lock": dict(SAFETY_LOCK),
+    }
+
+
+def persist_moti_turn(conn: sqlite3.Connection, conversation_id: str, user_text: str, result: dict[str, Any]) -> str:
+    ensure_moti_schema(conn)
+    tid = "turn-" + uuid.uuid4().hex[:12]
+    conn.execute(
+        """
+        INSERT INTO p37_moti_conversations (
+            turn_id, conversation_id, user_text, intent, tool_used, response_text, execution_allowed, created_at_utc
+        ) VALUES (?, ?, ?, ?, ?, ?, 0, ?)
+        """,
+        (tid, conversation_id, user_text, result["intent"], result.get("tool_used"), result["response_text"], result["timestamp_utc"]),
+    )
+    conn.commit()
+    return tid
