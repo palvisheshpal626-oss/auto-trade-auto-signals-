@@ -20,6 +20,7 @@ from app.core.capital_protection_engine import (
 )
 from app.core.trade_management_engine import evaluate_position_management
 from app.core.cross_market_engine import CROSS_MARKET_VERSION, SECTOR_MAP_V1, classify_systemic_risk
+from app.core.alpha_discovery_engine import ALPHA_ENGINE_VERSION, ensure_alpha_schema
 
 router = APIRouter(prefix="/api/v1/capital", tags=["Personal Capital"])
 
@@ -197,4 +198,29 @@ def get_cross_market_status():
         "systemic_risk": classify_systemic_risk(data_available=False),
         "execution_allowed": False,
         "note": "Live cross-market breadth snapshot available in research reports; no execution authorized.",
+    }
+
+
+@router.get("/alpha/status")
+def get_alpha_status(request: Request):
+    """Read-only factor registry & automated alpha discovery status."""
+    services = request.app.state.services
+    factor_count = 0
+    promising_count = 0
+    try:
+        conn = services.sqlite._connect()
+        try:
+            ensure_alpha_schema(conn)
+            factor_count = int(conn.execute("SELECT COUNT(*) FROM cf_factor_registry").fetchone()[0])
+            promising_count = int(conn.execute("SELECT COUNT(*) FROM cf_factor_registry WHERE research_status='HISTORICALLY_PROMISING'").fetchone()[0])
+        finally:
+            conn.close()
+    except Exception:
+        pass
+    return {
+        "engine_version": ALPHA_ENGINE_VERSION,
+        "registered_factors": factor_count,
+        "historically_promising": promising_count,
+        "auto_promotion_applied": False,
+        "execution_allowed": False,
     }

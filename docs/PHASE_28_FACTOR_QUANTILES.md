@@ -1,0 +1,19 @@
+# Phase 28 Factor Quantiles
+
+**Engine Version:** `cf-alpha-discovery-v28.0.0`
+**Generated (UTC):** `2026-12-25T12:13:10.077117+00:00`
+**Factor-Horizon Tests:** **`30`** | **BH-FDR Significant (`q<=0.05`):** **`12`** | **Elapsed:** **`0.6s`**
+**Best Raw Factor:** **`EMA_GAP (24h)`** (Spearman IC `-0.03776`, `q=0.00012`)
+**Safety Lock:** `shadow_mode=true`, `live_trading_enabled=false`, `real_trading_authorized=false`, `auto_promotion_applied=false`, `adapter_capability=DATA_ONLY`, `min_reward_risk=1.80`
+**Final Real-Account Verdict:** **`NOT_READY_FOR_LIVE`** | **60/70/80% Targets:** **`TARGET_NOT_ACHIEVED`**
+**Phase 29:** Not started automatically.
+
+
+## Quintiles for `EMA_GAP (24h)`
+| Quantile | n | Mean Fwd Ret % | Hit Rate % |
+| --- | --- | --- | --- |
+| 1 | 2984 | -0.12486 | 54.66 |
+| 2 | 2984 | -0.12221 | 50.67 |
+| 3 | 2983 | -0.00533 | 53.13 |
+| 4 | 2984 | -0.02593 | 47.39 |
+| 5 | 2984 | -0.03966 | 47.39 |
