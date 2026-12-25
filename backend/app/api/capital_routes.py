@@ -23,6 +23,15 @@ from app.core.cross_market_engine import CROSS_MARKET_VERSION, SECTOR_MAP_V1, cl
 from app.core.alpha_discovery_engine import ALPHA_ENGINE_VERSION, ensure_alpha_schema
 from app.core.strategy_tournament_engine import TOURNAMENT_VERSION, ensure_tournament_schema
 from app.core.smart_execution_engine import SMART_EXEC_VERSION, analyze_order_book, estimate_depth_walk_slippage
+from app.core.directional_ml_engine import (
+    DIRECTIONAL_ML_VERSION,
+    SAFETY_LOCK as ML_SAFETY_LOCK,
+    build_causal_features,
+    build_prediction_contract,
+    compute_prediction_uncertainty,
+    format_moti_ml_summary,
+    govern_calibrated_probability,
+)
 
 router = APIRouter(prefix="/api/v1/capital", tags=["Personal Capital"])
 
@@ -284,3 +293,83 @@ async def get_symbol_liquidity(symbol: str):
         }
     except Exception:
         return {"engine_version": SMART_EXEC_VERSION, "symbol": sym, "status": "DATA_UNAVAILABLE", "execution_allowed": False}
+
+
+@router.get("/ml/status")
+def get_ml_status():
+    """Read-only Phase 32 directional ML engine status & governance lock."""
+    import json as _json
+    from pathlib import Path
+    summary = None
+    p = Path(r"E:\AI tool for tr\scratch\phase32_ml_results.json")
+    if p.exists():
+        try:
+            data = _json.loads(p.read_text(encoding="utf-8"))
+            summary = {
+                "generated_at_utc": data.get("generated_at_utc"),
+                "dataset_hash": data.get("dataset_hash"),
+                "pooled_rows": data.get("pooled_rows"),
+                "symbols": data.get("symbols"),
+                "win_rate_milestone_status": data.get("win_rate_milestone_status"),
+            }
+        except Exception:
+            pass
+    return {
+        "engine_version": DIRECTIONAL_ML_VERSION,
+        "safety_lock": dict(ML_SAFETY_LOCK),
+        "latest_research": summary,
+        "execution_allowed": False,
+    }
+
+
+@router.get("/ml/predict/{symbol}")
+def get_ml_prediction(symbol: str, horizon: str = "24h"):
+    """Read-only Phase 32 causal feature snapshot & governed prediction contract (non-executing)."""
+    import duckdb as _duckdb
+    import pandas as _pd
+    sym = symbol.upper().strip()
+    if not sym.isalnum() or len(sym) > 20:
+        return {"status": "INVALID_SYMBOL", "execution_allowed": False}
+    try:
+        con = _duckdb.connect(r"E:\AI tool for tr\data\duckdb\research.duckdb", read_only=True)
+        try:
+            df = con.execute(
+                "SELECT open_time_ms, timestamp_utc, open, high, low, close, volume, taker_buy_base_volume "
+                "FROM cf_candles WHERE symbol = ? AND timeframe = 'H1' ORDER BY open_time_ms DESC LIMIT 120",
+                [sym],
+            ).df()
+            btc_df = con.execute(
+                "SELECT open_time_ms, close FROM cf_candles WHERE symbol = 'BTCUSDT' AND timeframe = 'H1' "
+                "ORDER BY open_time_ms DESC LIMIT 120"
+            ).df()
+        finally:
+            con.close()
+        if df.empty or len(df) < 80:
+            return {"engine_version": DIRECTIONAL_ML_VERSION, "symbol": sym, "status": "INSUFFICIENT_HISTORY", "execution_allowed": False}
+        df = df.sort_values("open_time_ms").set_index("open_time_ms")
+        btc_s = btc_df.sort_values("open_time_ms").set_index("open_time_ms")["close"] if not btc_df.empty else None
+        feats = build_causal_features(df, btc_close=btc_s)
+        latest_ts = str(df["timestamp_utc"].iloc[-1])
+        missing_frac = float(feats.iloc[-1].isna().mean())
+        fq = "OK" if missing_frac == 0.0 else f"PARTIAL_MISSING_{int(missing_frac * 100)}PCT"
+        long_gov = govern_calibrated_probability(None, None, None, 0)
+        short_gov = govern_calibrated_probability(None, None, None, 0)
+        unc = compute_prediction_uncertainty([])
+        pred = build_prediction_contract(
+            instrument=sym,
+            prediction_horizon=horizon,
+            feature_timestamp=latest_ts,
+            raw_long_score=None,
+            raw_short_score=None,
+            expected_gross_return=None,
+            expected_net_return=None,
+            return_quantiles=None,
+            long_cal_gov=long_gov,
+            short_cal_gov=short_gov,
+            uncertainty=unc,
+            feature_quality_status=fq,
+        )
+        pred["moti_summary"] = format_moti_ml_summary(sym, horizon, pred)
+        return pred
+    except Exception:
+        return {"engine_version": DIRECTIONAL_ML_VERSION, "symbol": sym, "status": "DATA_UNAVAILABLE", "execution_allowed": False}
