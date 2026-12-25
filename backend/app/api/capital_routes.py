@@ -32,6 +32,10 @@ from app.core.directional_ml_engine import (
     format_moti_ml_summary,
     govern_calibrated_probability,
 )
+from app.core.independent_validation_engine import (
+    INDEP_VALIDATION_VERSION,
+    SAFETY_LOCK as VAL_SAFETY_LOCK,
+)
 
 router = APIRouter(prefix="/api/v1/capital", tags=["Personal Capital"])
 
@@ -373,3 +377,32 @@ def get_ml_prediction(symbol: str, horizon: str = "24h"):
         return pred
     except Exception:
         return {"engine_version": DIRECTIONAL_ML_VERSION, "symbol": sym, "status": "DATA_UNAVAILABLE", "execution_allowed": False}
+
+
+@router.get("/validation/status")
+def get_validation_status():
+    """Read-only Phase 34 independent strategy validation summary & safety lock."""
+    import json as _json
+    from pathlib import Path
+    summary = None
+    p = Path(r"E:\AI tool for tr\scratch\phase34_validation_results.json")
+    if p.exists():
+        try:
+            data = _json.loads(p.read_text(encoding="utf-8"))
+            summary = {
+                "generated_at_utc": data.get("generated_at_utc"),
+                "dataset_hash": data.get("dataset_hash"),
+                "total_strategies_tested": data.get("total_strategies_tested"),
+                "passed_count": data.get("passed_count"),
+                "best_strategy_label": data.get("best_strategy_label"),
+                "win_rate_milestone_status": data.get("win_rate_milestone_status"),
+                "final_verdict": data.get("final_verdict"),
+            }
+        except Exception:
+            pass
+    return {
+        "engine_version": INDEP_VALIDATION_VERSION,
+        "safety_lock": dict(VAL_SAFETY_LOCK),
+        "latest_campaign": summary,
+        "execution_allowed": False,
+    }
