@@ -18,6 +18,7 @@ from app.core.capital_protection_engine import (
     evaluate_protection_state,
     get_kill_switch_state,
 )
+from app.core.trade_management_engine import evaluate_position_management
 
 router = APIRouter(prefix="/api/v1/capital", tags=["Personal Capital"])
 
@@ -162,3 +163,24 @@ def get_protection_status(request: Request):
         "protection": state,
         "execution_allowed": False,
     }
+
+
+@router.post("/position/evaluate")
+def post_position_evaluate(payload: dict):
+    """Non-executing dynamic exit & trade management recommendation."""
+    return evaluate_position_management(
+        symbol=str(payload.get("symbol", "BTCUSDT")),
+        direction=str(payload.get("direction", "LONG")),
+        timeframe=str(payload.get("timeframe", "H1")),
+        entry_price=float(payload.get("entry_price", 0.0)),
+        initial_sl=float(payload.get("initial_sl", 0.0)),
+        current_sl=float(payload.get("current_sl", 0.0)),
+        current_price=float(payload.get("current_price", 0.0)),
+        peak_favorable_price=float(payload.get("peak_favorable_price", payload.get("current_price", 0.0))),
+        worst_adverse_price=float(payload.get("worst_adverse_price", payload.get("entry_price", 0.0))),
+        holding_hours=float(payload.get("holding_hours", 0.0)),
+        atr=float(payload.get("atr", 0.0)),
+        remaining_qty=float(payload.get("remaining_qty", 1.0)),
+        thesis_status=str(payload.get("thesis_status", "THESIS_VALID")),
+        data_fresh=bool(payload.get("data_fresh", True)),
+    )
