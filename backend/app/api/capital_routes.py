@@ -19,6 +19,7 @@ from app.core.capital_protection_engine import (
     get_kill_switch_state,
 )
 from app.core.trade_management_engine import evaluate_position_management
+from app.core.cross_market_engine import CROSS_MARKET_VERSION, SECTOR_MAP_V1, classify_systemic_risk
 
 router = APIRouter(prefix="/api/v1/capital", tags=["Personal Capital"])
 
@@ -184,3 +185,16 @@ def post_position_evaluate(payload: dict):
         thesis_status=str(payload.get("thesis_status", "THESIS_VALID")),
         data_fresh=bool(payload.get("data_fresh", True)),
     )
+
+
+@router.get("/cross-market/status")
+def get_cross_market_status():
+    """Read-only cross-market capability & systemic risk status."""
+    return {
+        "engine_version": CROSS_MARKET_VERSION,
+        "sector_map_version": "v1",
+        "sectors_covered": len(SECTOR_MAP_V1),
+        "systemic_risk": classify_systemic_risk(data_available=False),
+        "execution_allowed": False,
+        "note": "Live cross-market breadth snapshot available in research reports; no execution authorized.",
+    }
