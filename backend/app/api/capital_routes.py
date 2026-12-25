@@ -55,6 +55,10 @@ from app.core.moti_assistant_core import (
     answer_moti_query,
     persist_moti_turn,
 )
+from app.core.master_reliability_controller import (
+    RELIABILITY_VERSION,
+    SAFETY_LOCK as REL_SAFETY_LOCK,
+)
 
 router = APIRouter(prefix="/api/v1/capital", tags=["Personal Capital"])
 
@@ -543,6 +547,38 @@ def get_moti_status():
         "tools_registered": len(MOTI_TOOL_REGISTRY),
         "physical_wakeword_acceptance": "PENDING_OPERATOR_TEST",
         "physical_speaker_acceptance": "PENDING_OPERATOR_CONFIRMATION",
+        "execution_allowed": False,
+    }
+
+
+@router.get("/monitoring/status")
+def get_monitoring_status():
+    """Read-only Phase 38 live reliability monitoring & resource telemetry."""
+    import json as _json
+    from pathlib import Path
+    import shutil
+    disk = shutil.disk_usage("E:/")
+    latest = None
+    p = Path(r"E:\AI tool for tr\scratch\phase38_reliability_results.json")
+    if p.exists():
+        try:
+            data = _json.loads(p.read_text(encoding="utf-8"))
+            latest = {
+                "generated_at_utc": data.get("generated_at_utc"),
+                "sqlite_quick_check": data.get("sqlite_quick_check"),
+                "sqlite_journal_mode": data.get("sqlite_journal_mode"),
+                "backup_verified": data.get("isolated_backup_test", {}).get("verified"),
+                "soak_status": data.get("soak_status"),
+                "phase38_status": data.get("phase38_status"),
+                "moti_summary": data.get("moti_summary"),
+            }
+        except Exception:
+            pass
+    return {
+        "engine_version": RELIABILITY_VERSION,
+        "safety_lock": dict(REL_SAFETY_LOCK),
+        "disk_free_gb_live": round(disk.free / (1024**3), 2),
+        "latest_audit": latest,
         "execution_allowed": False,
     }
 
