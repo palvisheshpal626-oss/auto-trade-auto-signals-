@@ -12,6 +12,12 @@ from app.core.money_management_engine import (
     calculate_personalized_sizing,
     evaluate_win_rate_milestones,
 )
+from app.core.capital_protection_engine import (
+    PROTECTION_VERSION,
+    count_consecutive_losses,
+    evaluate_protection_state,
+    get_kill_switch_state,
+)
 
 router = APIRouter(prefix="/api/v1/capital", tags=["Personal Capital"])
 
@@ -121,4 +127,38 @@ def get_win_rate_milestones(request: Request):
             expectancy_r=exp_r,
             cost_2x_expectancy_r=None,
         ),
+    }
+
+
+@router.get("/protection/status")
+def get_protection_status(request: Request):
+    """Read-only capital protection state, kill switch, and consecutive loss count."""
+    services = request.app.state.services
+    ks = {"active": False, "reason": None}
+    consec_losses = 0
+    try:
+        conn = services.sqlite._connect()
+        try:
+            ks = get_kill_switch_state(conn)
+            outcomes = [
+                str(r[0])
+                for r in conn.execute(
+                    "SELECT outcome FROM cf_signals WHERE outcome IN ('WIN_TP2','WIN_TP1','LOSS_SL','EXPIRED') ORDER BY rowid ASC"
+                ).fetchall()
+            ]
+            consec_losses = count_consecutive_losses(outcomes)
+        finally:
+            conn.close()
+    except Exception:
+        pass
+    state = evaluate_protection_state(
+        active_states=[],
+        kill_switch_active=bool(ks.get("active")),
+    )
+    return {
+        "engine_version": PROTECTION_VERSION,
+        "kill_switch": ks,
+        "consecutive_losses": consec_losses,
+        "protection": state,
+        "execution_allowed": False,
     }
