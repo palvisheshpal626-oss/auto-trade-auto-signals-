@@ -324,14 +324,14 @@ export function TerminalShell({ statusData, backendError, children }: TerminalSh
           <div className="relative flex items-center gap-2 border-l border-slate-800 pl-4">
             <Link
               href="/fund-manager"
-              title="Persistent Background Auto Trader Status"
+              title="MT5 FundManager Auto-Trader (separate from Crypto Futures Shadow Scanner)"
               className={`rounded border px-2 py-0.5 text-[11px] transition-colors ${
                 fmSummary?.auto_enabled
                   ? "border-emerald-500/40 bg-emerald-500/15 text-emerald-300"
                   : "border-slate-700 bg-slate-900 text-slate-400"
               }`}
             >
-              AUTO: {fmSummary?.auto_enabled ? `${fmSummary.state} • #${fmSummary.cycles_completed}` : "STOPPED"}
+              MT5 AUTO: {fmSummary?.auto_enabled ? `${fmSummary.state} • #${fmSummary.cycles_completed}` : "STOPPED"}
             </Link>
             <span className="rounded border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 text-[11px] text-cyan-300">
               MODE: {acct?.trade_mode ?? statusData?.trading_mode ?? "PAPER"}
