@@ -74,3 +74,46 @@ def get_shadow_live_predictions() -> dict:
     finally:
         conn.close()
     return {"total": len(rows), "predictions": rows}
+
+
+@router.get("/services")
+def get_shadow_live_services() -> dict:
+    conn = _ro_conn()
+    try:
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        if "shadow_service_health" not in tables:
+            return {"total": 0, "services": []}
+        rows = [dict(r) for r in conn.execute("SELECT * FROM shadow_service_health ORDER BY service_name").fetchall()]
+    finally:
+        conn.close()
+    return {"total": len(rows), "services": rows}
+
+
+@router.get("/positions")
+def get_shadow_live_positions() -> dict:
+    conn = _ro_conn()
+    try:
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        if "shadow_paper_positions" not in tables:
+            return {"total": 0, "positions": [], "reservations": []}
+        pos = [dict(r) for r in conn.execute("SELECT * FROM shadow_paper_positions ORDER BY created_at_utc DESC").fetchall()]
+        rsv = (
+            [dict(r) for r in conn.execute("SELECT * FROM shadow_paper_risk_reservations ORDER BY created_at_utc DESC").fetchall()]
+            if "shadow_paper_risk_reservations" in tables else []
+        )
+    finally:
+        conn.close()
+    return {"total": len(pos), "positions": pos, "reservations": rsv}
+
+
+@router.get("/ws-status")
+def get_shadow_ws_status() -> dict:
+    conn = _ro_conn()
+    try:
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        if "shadow_ws_status" not in tables:
+            return {"latest": None}
+        row = conn.execute("SELECT * FROM shadow_ws_status ORDER BY id DESC LIMIT 1").fetchone()
+    finally:
+        conn.close()
+    return {"latest": dict(row) if row else None}

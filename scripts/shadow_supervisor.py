@@ -8,6 +8,8 @@ Strictly DATA_ONLY: zero exchange orders, zero broker access.
 from __future__ import annotations
 
 import os
+import json
+import sqlite3
 import subprocess
 import sys
 import time
@@ -17,10 +19,45 @@ from pathlib import Path
 ROOT = Path(r"E:\AI tool for tr")
 PY_EXE = ROOT / "backend" / ".venv" / "Scripts" / "python.exe"
 WORKER_SCRIPT = ROOT / "scripts" / "shadow_live_worker.py"
+WS_SCRIPT = ROOT / "scripts" / "shadow_ws_monitor.py"
+SQLITE_PATH = ROOT / "data" / "sqlite" / "trading_system.db"
 SUP_PID_FILE = ROOT / "data" / "shadow_supervisor.pid"
 WORKER_PID_FILE = ROOT / "data" / "shadow_live_worker.pid"
 LOG_DIR = ROOT / "data" / "logs"
 SUP_LOG = LOG_DIR / "shadow_supervisor.log"
+
+
+def _upsert_service_health(service_name: str, pid: int, status: str, conn_state: str, restarts: int, detail: dict) -> None:
+    try:
+        conn = sqlite3.connect(str(SQLITE_PATH))
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS shadow_service_health (
+                service_name TEXT PRIMARY KEY,
+                pid INTEGER,
+                status TEXT NOT NULL,
+                connection_state TEXT,
+                last_heartbeat_utc TEXT NOT NULL,
+                restart_count INTEGER DEFAULT 0,
+                detail_json TEXT
+            )
+        """)
+        conn.execute(
+            """INSERT INTO shadow_service_health
+               (service_name, pid, status, connection_state, last_heartbeat_utc, restart_count, detail_json)
+               VALUES (?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(service_name) DO UPDATE SET
+                 pid=excluded.pid,
+                 status=excluded.status,
+                 connection_state=excluded.connection_state,
+                 last_heartbeat_utc=excluded.last_heartbeat_utc,
+                 restart_count=excluded.restart_count,
+                 detail_json=excluded.detail_json""",
+            (service_name, pid, status, conn_state, datetime.now(UTC).isoformat(), restarts, json.dumps(detail)),
+        )
+        conn.commit()
+        conn.close()
+    except Exception as exc:
+        _log(f"HEALTH_WRITE_WARN service={service_name} err={exc}")
 
 
 def _log(msg: str) -> None:
@@ -96,10 +133,34 @@ def main() -> None:
             )
             restart_count += 1
             _log(f"WORKER_SPAWNED worker_pid={proc.pid} restart_count={restart_count}")
+            _upsert_service_health(
+                "shadow_prediction_worker",
+                proc.pid,
+                "RUNNING",
+                "SUPERVISED",
+                restart_count - 1,
+                {"interval_sec": 300, "supervisor_pid": os.getpid()},
+            )
+            _upsert_service_health(
+                "economic_settlement_worker",
+                proc.pid,
+                "RUNNING",
+                "COUPLED_WITH_WORKER",
+                restart_count - 1,
+                {"m21_single_reconciliation": True, "broker_pnl_delta": 0.0},
+            )
             start_t = time.monotonic()
             rc = proc.wait()
             ran_sec = round(time.monotonic() - start_t, 2)
             _log(f"WORKER_EXITED worker_pid={proc.pid} rc={rc} ran_sec={ran_sec}")
+            _upsert_service_health(
+                "shadow_prediction_worker",
+                proc.pid,
+                "RESTARTING",
+                "EXITED",
+                restart_count,
+                {"exit_code": rc, "ran_sec": ran_sec},
+            )
 
             if ran_sec > 60:
                 backoff = 2
