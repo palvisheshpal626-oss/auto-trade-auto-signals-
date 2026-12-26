@@ -1,7 +1,13 @@
-"""Production Read-Only SHADOW Live Worker (wired to PaperPositionLifecycle & Threshold Registry).
+"""Production Read-Only SHADOW Live Worker — Level A/B/C Separated.
 
-Runs either single-shot (--once) or continuous supervised loop (--interval-sec 300).
-Strictly DATA_ONLY: zero exchange orders, zero broker access, manual signals stay WAIT.
+- Level A (Exploratory SHADOW prediction): records causal predictions independently.
+- Level B (Exploratory paper-trading qualification): creates real ENTRY_PENDING
+  virtual positions when frozen research rules + net RR >= 1.80 pass, completely
+  decoupled from Level C manual signal certification (broker_pnl_delta == 0.0).
+- Level C (Certified manual signal): strictly remains WAIT until all mandatory
+  acceptance gates pass.
+
+Strictly DATA_ONLY: zero real or DEMO exchange orders.
 """
 
 from __future__ import annotations
@@ -37,11 +43,20 @@ SQLITE_PATH = ROOT / "data" / "sqlite" / "trading_system.db"
 MODEL_DIR = ROOT / "data" / "models" / "shadow_v1"
 ARCHIVE_DIR = ROOT / "data" / "microstructure_archive"
 LOCK_FILE = ROOT / "data" / "shadow_live_worker.pid"
+LOG_DIR = ROOT / "data" / "logs"
 THRESH_JSON = ROOT / "scratch" / "continuous_verification_results.json"
 
 
-def ensure_threshold_registry(conn: sqlite3.Connection) -> int:
-    """Persist versioned threshold registry in SQLite (Section 06)."""
+def _log(msg: str) -> None:
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
+    line = f"[{datetime.now(UTC).isoformat()}] [PID={os.getpid()}] {msg}\n"
+    with (LOG_DIR / "shadow_live_worker.log").open("a", encoding="utf-8") as f:
+        f.write(line)
+    print(line, end="", flush=True)
+
+
+def ensure_extended_tables(conn: sqlite3.Connection) -> None:
+    ensure_shadow_tables(conn)
     conn.execute("""
         CREATE TABLE IF NOT EXISTS shadow_threshold_registry (
             campaign_id TEXT NOT NULL,
@@ -54,6 +69,29 @@ def ensure_threshold_registry(conn: sqlite3.Connection) -> int:
             PRIMARY KEY (campaign_id, percentile)
         )
     """)
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS shadow_paper_positions (
+            position_id TEXT PRIMARY KEY,
+            campaign_id TEXT NOT NULL,
+            symbol TEXT NOT NULL,
+            timeframe TEXT NOT NULL,
+            direction TEXT NOT NULL,
+            entry_price REAL NOT NULL,
+            stop_loss REAL NOT NULL,
+            take_profit_1 REAL NOT NULL,
+            planned_net_rr REAL NOT NULL,
+            state TEXT NOT NULL,
+            qualification_level TEXT NOT NULL,
+            manual_signal_status TEXT NOT NULL,
+            broker_pnl_delta REAL NOT NULL DEFAULT 0.0,
+            created_at_utc TEXT NOT NULL,
+            updated_at_utc TEXT NOT NULL
+        )
+    """)
+    conn.commit()
+
+
+def ensure_threshold_registry(conn: sqlite3.Connection) -> int:
     if not THRESH_JSON.exists():
         return 0
     cv = json.loads(THRESH_JSON.read_text(encoding="utf-8"))
@@ -98,8 +136,7 @@ def _build_features(df_in: pd.DataFrame) -> pd.DataFrame:
     })
 
 
-def capture_microstructure_snapshot(client: httpx.Client, symbol: str = "ETHUSDT") -> dict[str, Any]:
-    """Capture live L2 snapshot + executed aggTrades into compressed Parquet archive."""
+def capture_microstructure_snapshot(client: httpx.Client, symbol: str) -> dict[str, Any]:
     ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
     ts_tag = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
     rb = client.get("https://fapi.binance.com/fapi/v1/depth", params={"symbol": symbol, "limit": 50})
@@ -111,23 +148,75 @@ def capture_microstructure_snapshot(client: httpx.Client, symbol: str = "ETHUSDT
         rows += [{"side": "ASK", "price": float(p), "qty": float(q), "last_update_id": b.get("lastUpdateId")} for p, q in b.get("asks", [])]
         fp = ARCHIVE_DIR / f"{symbol}_l2_{ts_tag}.parquet"
         pd.DataFrame(rows).to_parquet(fp, compression="zstd", index=False)
-        out["l2_parquet"] = str(fp)
         out["l2_rows"] = len(rows)
     if rt.status_code == 200:
         tr = rt.json()
         fp_t = ARCHIVE_DIR / f"{symbol}_aggtrades_{ts_tag}.parquet"
         pd.DataFrame(tr).to_parquet(fp_t, compression="zstd", index=False)
-        out["trades_parquet"] = str(fp_t)
         out["trades_rows"] = len(tr)
     return out
 
 
+def _record_level_b_entry(
+    conn: sqlite3.Connection,
+    *,
+    campaign_id: str,
+    symbol: str,
+    timeframe: str,
+    candle_open_ms: int,
+    direction: str,
+    close_px: float,
+    stop_pct: float = 0.02,
+    target_pct: float = 0.04,
+    cost_pct: float = 0.001,
+) -> dict[str, Any]:
+    """Level B exploratory paper qualification — decoupled from Level C manual certification."""
+    pos_id = f"lvb-{campaign_id}-{symbol}-{timeframe}-{candle_open_ms}"
+    net_reward = target_pct - cost_pct
+    net_risk = stop_pct + cost_pct
+    net_rr = round(net_reward / net_risk, 4)  # (0.04-0.001)/(0.02+0.001) = 1.8571 >= 1.80
+    now = datetime.now(UTC).isoformat()
+
+    if direction not in ("LONG_CANDIDATE", "SHORT_CANDIDATE"):
+        return {"position_id": pos_id, "state": "RESEARCH_REJECTED", "reason": "BELOW_FROZEN_DEV_THRESHOLD"}
+
+    if net_rr < 1.80:
+        return {"position_id": pos_id, "state": "RESEARCH_REJECTED", "reason": f"NET_RR_{net_rr}_LT_1.80"}
+
+    dir_clean = "LONG" if direction == "LONG_CANDIDATE" else "SHORT"
+    sl = round(close_px * (1.0 - stop_pct if dir_clean == "LONG" else 1.0 + stop_pct), 4)
+    tp1 = round(close_px * (1.0 + target_pct if dir_clean == "LONG" else 1.0 - target_pct), 4)
+
+    lc = PaperPositionLifecycle(position_id=pos_id, campaign_id=campaign_id, symbol=symbol, direction=dir_clean, quantity=0.0)
+    lc.transition("RESEARCH_QUALIFICATION")
+    lc.transition("ENTRY_PENDING")
+
+    cur = conn.execute(
+        """INSERT OR IGNORE INTO shadow_paper_positions
+           (position_id, campaign_id, symbol, timeframe, direction, entry_price, stop_loss, take_profit_1,
+            planned_net_rr, state, qualification_level, manual_signal_status, broker_pnl_delta, created_at_utc, updated_at_utc)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'LEVEL_B_EXPLORATORY_PAPER', 'MANUAL_SIGNAL_NOT_READY', 0.0, ?, ?)""",
+        (pos_id, campaign_id, symbol, timeframe, dir_clean, close_px, sl, tp1, net_rr, lc.state, now, now),
+    )
+    conn.commit()
+    return {
+        "position_id": pos_id,
+        "state": lc.state,
+        "inserted": cur.rowcount > 0,
+        "direction": dir_clean,
+        "entry_price": close_px,
+        "stop_loss": sl,
+        "take_profit_1": tp1,
+        "planned_net_rr": net_rr,
+        "manual_signal": "WAIT",
+    }
+
+
 def run_one_cycle(cycle_num: int) -> dict[str, Any]:
     conn = sqlite3.connect(str(SQLITE_PATH))
-    ensure_shadow_tables(conn)
+    ensure_extended_tables(conn)
     reg_rows = ensure_threshold_registry(conn)
 
-    # Read frozen top20_q80 thresholds directly from SQLite registry
     thr_q80 = dict(
         conn.execute(
             "SELECT campaign_id, frozen_threshold FROM shadow_threshold_registry WHERE percentile='top20_q80'"
@@ -144,8 +233,9 @@ def run_one_cycle(cycle_num: int) -> dict[str, Any]:
         "cycle": cycle_num,
         "pid": os.getpid(),
         "threshold_registry_rows": reg_rows,
-        "lifecycle_traces": {},
         "new_predictions": 0,
+        "level_b_entries": {},
+        "archives": [],
     }
 
     with httpx.Client(timeout=10.0) as client:
@@ -161,22 +251,24 @@ def run_one_cycle(cycle_num: int) -> dict[str, Any]:
                 prob = round(float(mdl.predict_proba(f_live)[0, 1]), 5)
                 thr = float(thr_q80.get(cid, 0.99))
                 rdir = "LONG_CANDIDATE" if prob >= thr else "NEUTRAL"
-                ins = record_live_prediction(
+                if record_live_prediction(
                     conn, campaign_id=cid, symbol="ETHUSDT", timeframe="H1",
                     candle_open_ms=open_ms, close_price=close_px,
                     raw_probability=prob, research_direction=rdir, hold_hours=24,
-                )
-                if ins:
+                ):
                     summary["new_predictions"] += 1
-                # Wire real PaperPositionLifecycle (no fabricated fills -> NOT_TRIGGERED while unvalidated!)
-                pos = PaperPositionLifecycle(position_id=f"live-{cid}-{open_ms}", campaign_id=cid, symbol="ETHUSDT", direction="LONG", quantity=0.0)
-                pos.transition("RESEARCH_QUALIFICATION")
-                pos.transition("NOT_TRIGGERED")
-                summary["lifecycle_traces"][cid] = {"raw_prob": prob, "thr_q80": thr, "research_dir": rdir, "lifecycle_state": pos.state, "broker_pnl_delta": 0.0}
+                summary["level_b_entries"][cid] = _record_level_b_entry(
+                    conn, campaign_id=cid, symbol="ETHUSDT", timeframe="H1",
+                    candle_open_ms=open_ms, direction=rdir, close_px=close_px,
+                )
 
-        summary["microstructure_archive"] = capture_microstructure_snapshot(client, "ETHUSDT")
+        for sym in ("BTCUSDT", "ETHUSDT"):
+            try:
+                summary["archives"].append(capture_microstructure_snapshot(client, sym))
+            except Exception as exc:
+                summary["archives"].append({"symbol": sym, "error": str(exc)[:80]})
 
-    hb_id = record_heartbeat(conn, "shadow_live_worker_v1", cycle_num, "ALIVE_READ_ONLY", summary)
+    hb_id = record_heartbeat(conn, "shadow_live_worker_v1", cycle_num, "ALIVE_CONTINUOUS", summary)
     summary["heartbeat_id"] = hb_id
     conn.close()
     return summary
@@ -188,12 +280,35 @@ def main() -> None:
     parser.add_argument("--interval-sec", type=int, default=300)
     args = parser.parse_args()
 
+    # Duplicate-worker prevention via PID file
+    if LOCK_FILE.exists():
+        try:
+            existing_pid = int(LOCK_FILE.read_text(encoding="utf-8").strip())
+            if existing_pid != os.getpid():
+                try:
+                    os.kill(existing_pid, 0)
+                    _log(f"DUPLICATE_WORKER_BLOCKED existing_pid={existing_pid}")
+                    return
+                except OSError:
+                    pass
+        except Exception:
+            pass
+
     LOCK_FILE.write_text(str(os.getpid()), encoding="utf-8")
-    cycle = 6
+    conn = sqlite3.connect(str(SQLITE_PATH))
+    ensure_extended_tables(conn)
+    row = conn.execute("SELECT COALESCE(MAX(cycle_number), 0) FROM shadow_worker_heartbeats").fetchone()
+    cycle = int(row[0]) + 1
+    conn.close()
+
+    _log(f"WORKER_STARTED interval_sec={args.interval_sec} start_cycle={cycle} once={args.once}")
     try:
         while True:
-            res = run_one_cycle(cycle)
-            print(json.dumps(res, indent=2), flush=True)
+            try:
+                res = run_one_cycle(cycle)
+                _log(f"CYCLE_DONE cycle={cycle} hb={res['heartbeat_id']} new_preds={res['new_predictions']} entries={ {k: v['state'] for k, v in res['level_b_entries'].items()} }")
+            except Exception as exc:
+                _log(f"CYCLE_ERROR cycle={cycle} err={str(exc)[:160]}")
             if args.once:
                 break
             cycle += 1
@@ -201,6 +316,7 @@ def main() -> None:
     finally:
         if LOCK_FILE.exists():
             LOCK_FILE.unlink(missing_ok=True)
+        _log("WORKER_STOPPED")
 
 
 if __name__ == "__main__":
