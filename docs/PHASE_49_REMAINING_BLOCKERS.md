@@ -1,0 +1,17 @@
+# Phase 49 — Remaining Blockers
+
+**Generated (UTC):** `2026-12-26T04:26:36.055096+00:00`
+
+1. **`NO_VERIFIED_ENSEMBLE_IMPROVEMENT`** / **`NO_VERIFIED_ECONOMIC_IMPROVEMENT`**.
+2. **`ZERO_VALIDATED_COST_ROBUST_STRATEGIES`** / **`NO_APPROVED_CHAMPION`**.
+3. **`MANUAL_SIGNAL_NOT_READY`** (`ZERO_VALIDATED_COST_ROBUST_STRATEGIES, CALIBRATED_PROBABILITY_UNAVAILABLE, PROSPECTIVE_EVENTS_0_LT_100, INDEPENDENT_REVIEW_PENDING, LEGAL_REGULATORY_REVIEW_INDIA_PENDING`).
+4. `GITHUB_REPO_PUBLIC_VISIBILITY`, `DEMO_AUTHORIZATION_REQUIRED`, `DEMO_CREDENTIALS_REQUIRED`.
+
+## Safety Lock
+- `shadow_mode`: `true`
+- `live_trading_enabled`: `false`
+- `real_trading_authorized`: `false`
+- `auto_promotion_applied`: `false`
+- `adapter_capability`: `DATA_ONLY`
+- `min_reward_risk`: `1.80`
+- `execution_allowed`: `false`
