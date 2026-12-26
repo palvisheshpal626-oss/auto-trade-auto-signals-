@@ -49,6 +49,49 @@ DEFAULT_SCAN_TFS: tuple[str, ...] = ("M15", "H1", "H4", "D1")
 FULL_8_TFS: tuple[str, ...] = SUPPORTED_TIMEFRAMES
 
 
+def select_liquid_stage_b_priority(
+    db_path: Any,
+    eligible_symbols: set[str],
+    *,
+    min_qv_24h: float = 10_000_000.0,
+    limit: int = 10,
+) -> list[str]:
+    """Return missing-first, oldest-next high-liquidity symbols from Stage A quotes."""
+    import sqlite3
+
+    if limit <= 0 or not eligible_symbols:
+        return []
+    try:
+        conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5.0)
+        conn.execute("PRAGMA busy_timeout=5000")
+        try:
+            tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            if "cf_stage_a_quotes" not in tables:
+                return []
+            rows = conn.execute(
+                "SELECT q.symbol, a.analyzed_at_utc, q.quote_volume_24h "
+                "FROM cf_stage_a_quotes q "
+                "LEFT JOIN cf_symbol_analyses a ON a.symbol = q.symbol "
+                "WHERE q.quote_volume_24h >= ? "
+                "ORDER BY (a.analyzed_at_utc IS NOT NULL) ASC, "
+                "COALESCE(a.analyzed_at_utc, '') ASC, "
+                "q.quote_volume_24h DESC",
+                [float(min_qv_24h)],
+            ).fetchall()
+        finally:
+            conn.close()
+    except Exception:
+        return []
+    out: list[str] = []
+    for sym, _ts, _qv in rows:
+        s = str(sym).upper()
+        if s in eligible_symbols:
+            out.append(s)
+            if len(out) >= limit:
+                break
+    return out
+
+
 class CryptoFuturesEngine:
     """Single integrated Crypto Futures Market Analysis & Signal Intelligence Engine."""
 
@@ -418,6 +461,23 @@ class CryptoFuturesEngine:
                         used_weight_1m=used_w,
                     )
                     target_syms = list(sched_info.get("symbols") or [])
+                    # Reserve up to half the Stage B batch for missing/oldest liquid (>= $10M) contracts
+                    # so all 121 liquid perpetuals refresh continuously within the 6-hour target.
+                    liq_slots = min(10, max(1, max_symbols // 2))
+                    liq_picks = select_liquid_stage_b_priority(
+                        self.services.sqlite.db_path,
+                        set(self.data.universe.keys()),
+                        limit=liq_slots,
+                    )
+                    if liq_picks:
+                        merged: list[str] = []
+                        for s in [*liq_picks, *target_syms]:
+                            if s not in merged:
+                                merged.append(s)
+                            if len(merged) >= max_symbols:
+                                break
+                        target_syms = merged
+                        sched_info["liquid_priority_symbols"] = liq_picks
                     if not target_syms and sched_info.get("reason") not in (None, "SCHEDULED"):
                         err = str(sched_info["reason"])
 
