@@ -1,14 +1,14 @@
 {
-  "generated_at_utc": "2026-12-26T05:12:24.676035+00:00",
+  "generated_at_utc": "2026-12-26T05:22:49.214327+00:00",
   "python_version": "3.13.17",
   "total_unique_dependencies": 55,
   "unclassified_dependencies": 0,
   "counts_by_status": {
-    "BLOCKED_COMPATIBILITY": 10,
+    "BLOCKED_COMPATIBILITY": 7,
     "BLOCKED_EXTERNAL_SERVICE": 1,
     "BLOCKED_LICENSE": 1,
     "BLOCKED_RESOURCE_LIMIT": 4,
-    "IMPORT_VERIFIED": 38,
+    "IMPORT_VERIFIED": 41,
     "INSTALLED": 1
   },
   "entries": [
@@ -23,7 +23,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-pandas",
@@ -36,7 +36,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-scipy",
@@ -49,7 +49,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-sklearn",
@@ -62,7 +62,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-lightgbm",
@@ -75,7 +75,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-xgboost",
@@ -88,7 +88,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-torch",
@@ -101,7 +101,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-river",
@@ -114,7 +114,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-optuna",
@@ -127,7 +127,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-mlflow",
@@ -140,7 +140,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-shap",
@@ -153,7 +153,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-statsmodels",
@@ -166,7 +166,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-duckdb",
@@ -179,7 +179,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-pyarrow",
@@ -192,7 +192,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-polars",
@@ -205,7 +205,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-httpx",
@@ -218,7 +218,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-websockets",
@@ -231,7 +231,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-psutil",
@@ -244,7 +244,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-tenacity",
@@ -257,7 +257,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-structlog",
@@ -270,7 +270,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-apscheduler",
@@ -283,7 +283,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-faster-whisper",
@@ -296,7 +296,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-openwakeword",
@@ -309,7 +309,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-piper",
@@ -322,7 +322,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-sounddevice",
@@ -335,7 +335,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-sentence-transformers",
@@ -348,7 +348,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-langgraph",
@@ -361,7 +361,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-pydantic",
@@ -374,7 +374,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-fastapi",
@@ -387,7 +387,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-onnxruntime",
@@ -400,7 +400,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-hmmlearn",
@@ -413,7 +413,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-ruptures",
@@ -426,7 +426,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-arch",
@@ -439,7 +439,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-ta",
@@ -452,20 +452,20 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-ccxt",
       "name": "CCXT",
       "category": "market_data",
       "distribution": "ccxt",
-      "installed_version": "",
+      "installed_version": "4.5.99",
       "official_repo": "https://github.com/ccxt/ccxt",
       "license": "MIT",
-      "import_verified": false,
-      "status": "BLOCKED_COMPATIBILITY",
-      "blocking_reason": "Not installed in Python 3.13 production venv; requires isolated env or wheel verification.",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "import_verified": true,
+      "status": "IMPORT_VERIFIED",
+      "blocking_reason": "",
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-prometheus",
@@ -478,7 +478,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-catboost",
@@ -491,7 +491,7 @@
       "import_verified": false,
       "status": "BLOCKED_COMPATIBILITY",
       "blocking_reason": "Not installed in Python 3.13 production venv; requires isolated env or wheel verification.",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-evidently",
@@ -504,20 +504,20 @@
       "import_verified": false,
       "status": "INSTALLED",
       "blocking_reason": "cannot import name 'infer_dtype_from_object' from 'pandas.core.dtypes.common' (E:\\AI tool for tr\\backend\\.venv\\Lib\\site-",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-mapie",
       "name": "MAPIE",
       "category": "calibration",
       "distribution": "MAPIE",
-      "installed_version": "",
+      "installed_version": "1.6.0",
       "official_repo": "https://github.com/scikit-learn-contrib/MAPIE",
       "license": "BSD-3-Clause",
-      "import_verified": false,
-      "status": "BLOCKED_COMPATIBILITY",
-      "blocking_reason": "Not installed in Python 3.13 production venv; requires isolated env or wheel verification.",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "import_verified": true,
+      "status": "IMPORT_VERIFIED",
+      "blocking_reason": "",
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-lifelines",
@@ -530,7 +530,7 @@
       "import_verified": false,
       "status": "BLOCKED_COMPATIBILITY",
       "blocking_reason": "Not installed in Python 3.13 production venv; requires isolated env or wheel verification.",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-quantstats",
@@ -543,7 +543,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-vectorbt",
@@ -556,7 +556,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-backtesting",
@@ -569,7 +569,7 @@
       "import_verified": true,
       "status": "IMPORT_VERIFIED",
       "blocking_reason": "",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-pyportfolioopt",
@@ -582,7 +582,7 @@
       "import_verified": false,
       "status": "BLOCKED_COMPATIBILITY",
       "blocking_reason": "Not installed in Python 3.13 production venv; requires isolated env or wheel verification.",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-riskfolio",
@@ -595,7 +595,7 @@
       "import_verified": false,
       "status": "BLOCKED_COMPATIBILITY",
       "blocking_reason": "Not installed in Python 3.13 production venv; requires isolated env or wheel verification.",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-qlib",
@@ -608,7 +608,7 @@
       "import_verified": false,
       "status": "BLOCKED_COMPATIBILITY",
       "blocking_reason": "Requires isolated Python <=3.11 research env; production stays Python 3.13.",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-rdagent",
@@ -621,7 +621,7 @@
       "import_verified": false,
       "status": "BLOCKED_EXTERNAL_SERVICE",
       "blocking_reason": "Requires external LLM API credentials and isolated research runtime.",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-fincept",
@@ -634,7 +634,7 @@
       "import_verified": false,
       "status": "BLOCKED_LICENSE",
       "blocking_reason": "Standalone terminal repository with license review required; do not overwrite existing app.",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-nautilus",
@@ -647,7 +647,7 @@
       "import_verified": false,
       "status": "BLOCKED_COMPATIBILITY",
       "blocking_reason": "Compiled Rust/Cython wheels; requires isolated compatible Python env.",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-hftbacktest",
@@ -660,7 +660,7 @@
       "import_verified": false,
       "status": "BLOCKED_RESOURCE_LIMIT",
       "blocking_reason": "Historical L2 order-book archives unavailable (HISTORICAL_DEPTH_UNAVAILABLE).",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-tsfresh",
@@ -673,20 +673,20 @@
       "import_verified": false,
       "status": "BLOCKED_COMPATIBILITY",
       "blocking_reason": "Not installed in Python 3.13 production venv; requires isolated env or wheel verification.",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-deap",
       "name": "DEAP",
       "category": "factor_discovery",
       "distribution": "deap",
-      "installed_version": "",
+      "installed_version": "1.4.4",
       "official_repo": "https://github.com/deap/deap",
       "license": "LGPL-3.0",
-      "import_verified": false,
-      "status": "BLOCKED_COMPATIBILITY",
-      "blocking_reason": "Not installed in Python 3.13 production venv; requires isolated env or wheel verification.",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "import_verified": true,
+      "status": "IMPORT_VERIFIED",
+      "blocking_reason": "",
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-pysr",
@@ -699,7 +699,7 @@
       "import_verified": false,
       "status": "BLOCKED_RESOURCE_LIMIT",
       "blocking_reason": "Requires Julia runtime installation; skipped to preserve disk & stability.",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-chronos",
@@ -712,7 +712,7 @@
       "import_verified": false,
       "status": "BLOCKED_RESOURCE_LIMIT",
       "blocking_reason": "CPU-only host (cuda_available=False); large pretrained weights deferred.",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     },
     {
       "dependency_id": "dep-timesfm",
@@ -725,7 +725,7 @@
       "import_verified": false,
       "status": "BLOCKED_RESOURCE_LIMIT",
       "blocking_reason": "CPU-only host (cuda_available=False); large pretrained weights deferred.",
-      "updated_at_utc": "2026-12-26T05:12:24.676035+00:00"
+      "updated_at_utc": "2026-12-26T05:22:49.214327+00:00"
     }
   ]
 }

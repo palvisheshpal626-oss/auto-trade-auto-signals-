@@ -1,9 +1,9 @@
 # Phase 55 — Master Dependency Registry
 
-**Generated (UTC):** `2026-12-26T05:12:24.676035+00:00`  
+**Generated (UTC):** `2026-12-26T05:22:49.214327+00:00`  
 **Python Version:** `3.13.17` (preserved, never downgraded)  
 **Total Unique Dependencies:** `55` | **Unclassified:** **`0`**  
-**Status Summary:** `{"BLOCKED_COMPATIBILITY": 10, "BLOCKED_EXTERNAL_SERVICE": 1, "BLOCKED_LICENSE": 1, "BLOCKED_RESOURCE_LIMIT": 4, "IMPORT_VERIFIED": 38, "INSTALLED": 1}`
+**Status Summary:** `{"BLOCKED_COMPATIBILITY": 7, "BLOCKED_EXTERNAL_SERVICE": 1, "BLOCKED_LICENSE": 1, "BLOCKED_RESOURCE_LIMIT": 4, "IMPORT_VERIFIED": 41, "INSTALLED": 1}`
 
 | ID | Name | Version | Status | Blocker / Notes |
 |---|---|---|---|---|
@@ -41,11 +41,11 @@
 | `dep-ruptures` | Ruptures | `1.1.10` | `IMPORT_VERIFIED` | - |
 | `dep-arch` | ARCH | `9.0.0` | `IMPORT_VERIFIED` | - |
 | `dep-ta` | ta | `0.11.0` | `IMPORT_VERIFIED` | - |
-| `dep-ccxt` | CCXT | `-` | `BLOCKED_COMPATIBILITY` | Not installed in Python 3.13 production venv; requires isolated env or wheel verification. |
+| `dep-ccxt` | CCXT | `4.5.99` | `IMPORT_VERIFIED` | - |
 | `dep-prometheus` | prometheus-client | `0.27.0` | `IMPORT_VERIFIED` | - |
 | `dep-catboost` | CatBoost | `-` | `BLOCKED_COMPATIBILITY` | Not installed in Python 3.13 production venv; requires isolated env or wheel verification. |
 | `dep-evidently` | Evidently | `0.7.23` | `INSTALLED` | cannot import name 'infer_dtype_from_object' from 'pandas.core.dtypes.common' (E:\AI tool for tr\backend\.venv\Lib\site- |
-| `dep-mapie` | MAPIE | `-` | `BLOCKED_COMPATIBILITY` | Not installed in Python 3.13 production venv; requires isolated env or wheel verification. |
+| `dep-mapie` | MAPIE | `1.6.0` | `IMPORT_VERIFIED` | - |
 | `dep-lifelines` | lifelines | `-` | `BLOCKED_COMPATIBILITY` | Not installed in Python 3.13 production venv; requires isolated env or wheel verification. |
 | `dep-quantstats` | QuantStats | `0.0.86` | `IMPORT_VERIFIED` | - |
 | `dep-vectorbt` | VectorBT | `1.2.2` | `IMPORT_VERIFIED` | - |
@@ -58,7 +58,7 @@
 | `dep-nautilus` | NautilusTrader | `-` | `BLOCKED_COMPATIBILITY` | Compiled Rust/Cython wheels; requires isolated compatible Python env. |
 | `dep-hftbacktest` | HftBacktest | `-` | `BLOCKED_RESOURCE_LIMIT` | Historical L2 order-book archives unavailable (HISTORICAL_DEPTH_UNAVAILABLE). |
 | `dep-tsfresh` | tsfresh | `-` | `BLOCKED_COMPATIBILITY` | Not installed in Python 3.13 production venv; requires isolated env or wheel verification. |
-| `dep-deap` | DEAP | `-` | `BLOCKED_COMPATIBILITY` | Not installed in Python 3.13 production venv; requires isolated env or wheel verification. |
+| `dep-deap` | DEAP | `1.4.4` | `IMPORT_VERIFIED` | - |
 | `dep-pysr` | PySR | `-` | `BLOCKED_RESOURCE_LIMIT` | Requires Julia runtime installation; skipped to preserve disk & stability. |
 | `dep-chronos` | Chronos | `-` | `BLOCKED_RESOURCE_LIMIT` | CPU-only host (cuda_available=False); large pretrained weights deferred. |
 | `dep-timesfm` | TimesFM | `-` | `BLOCKED_RESOURCE_LIMIT` | CPU-only host (cuda_available=False); large pretrained weights deferred. |

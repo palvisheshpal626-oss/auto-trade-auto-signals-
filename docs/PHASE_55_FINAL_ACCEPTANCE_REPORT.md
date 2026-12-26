@@ -1,42 +1,39 @@
 # Phase 55 — Final Acceptance Report
 
-**Generated UTC:** `2026-12-26T05:13:11.747406+00:00`  
 **SQLite `PRAGMA quick_check`:** `ok`  
 **Python Runtime:** `3.13.17`  
-**Safety Lock:** `shadow_mode=True`, `live_trading_enabled=False`, `real_trading_authorized=False`, `execution_allowed=False`  
-**Acceptance Status:** `MANUAL_SIGNAL_NOT_READY` (`passed=9`, `failed=12`)
+**Safety Lock:** `shadow_mode=True`, `live_trading_enabled=False`, `real_trading_authorized=False`, `auto_promotion_applied=False`, `adapter_capability=DATA_ONLY`, `min_reward_risk=1.80`, `execution_allowed=False`  
+**Acceptance Status:** **`MANUAL_SIGNAL_NOT_READY`** (`passed=9`, `failed=12`)
 
 ## Executive Summary
 
-Phase 55 completed historical dependency recovery across 55 unique Phase 01–54 dependencies (`0` unclassified), functionally tested 7 newly installed quantitative libraries on real `BTCUSDT` H1 data, ran an 8-account virtual personal capital survival Monte Carlo campaign, verified 3 live read-only Binance USD-M cycles, and evaluated the 35-gate manual trading acceptance matrix.
+Phase 55 completed historical dependency recovery across **55** unique Phase 01–54 dependencies (**`0` unclassified**), refreshed the registry after installing additional exchange/quant libraries, functionally benchmarked **14** recovered libraries, exposed **6** read-only Section 94 FastAPI endpoints (`/api/v1/simulation/{status,accounts,monte-carlo,acceptance}` and `/api/v1/dependencies/{status,registry}`), executed the 8-account virtual capital survival Monte Carlo campaign, and evaluated the 35-gate manual trading acceptance matrix.
 
 - **Overall Status:** `MANUAL_SIGNAL_NOT_READY` (`LEVEL 2: SHADOW_RESEARCH_SIGNALS`)
 - **Champion Status:** `NO_APPROVED_CHAMPION`
 - **Real Execution Authorized:** `False`
 - **Live Trading:** **Disabled** (`live_trading_enabled = false`)
 
-## Dependency Summary
+## Refreshed Dependency Summary (`PHASE_55_MASTER_DEPENDENCY_REGISTRY.json`)
 
 | Status | Count |
 | --- | ---: |
-| `BLOCKED_COMPATIBILITY` | 10 |
-| `BLOCKED_EXTERNAL_SERVICE` | 1 |
-| `BLOCKED_LICENSE` | 1 |
-| `BLOCKED_RESOURCE_LIMIT` | 4 |
-| `IMPORT_VERIFIED` | 38 |
+| `IMPORT_VERIFIED` | 41 |
 | `INSTALLED` | 1 |
+| `BLOCKED_COMPATIBILITY` | 7 |
+| `BLOCKED_RESOURCE_LIMIT` | 4 |
+| `BLOCKED_LICENSE` | 1 |
+| `BLOCKED_EXTERNAL_SERVICE` | 1 |
+| **Unclassified** | **0** |
 
-## Newly Installed & Functionally Tested Libraries
+## Read-Only API Endpoints Verified (Section 94)
 
-| Library | Status | Metrics |
-| --- | --- | --- |
-| `hmmlearn` | `FUNCTIONALLY_TESTED` | `{"states": 2, "eval_bars": 200, "ms": 1684.0}` |
-| `ruptures` | `FUNCTIONALLY_TESTED` | `{"changepoints_found": 2, "ms": 288.2}` |
-| `arch` | `FUNCTIONALLY_TESTED` | `{"next_1h_vol_pct": 0.275, "ms": 1034.8}` |
-| `ta` | `FUNCTIONALLY_TESTED` | `{"last_rsi14": 58.39, "ms": 9.6}` |
-| `prometheus_client` | `FUNCTIONALLY_TESTED` | `{"version": "installed"}` |
-| `quantstats` | `FUNCTIONALLY_TESTED` | `{"sample_sharpe_500h": 0.1641}` |
-| `backtesting` | `FUNCTIONALLY_TESTED` | `{"version": "0.6.6"}` |
+- `GET /api/v1/simulation/status` → HTTP 200
+- `GET /api/v1/simulation/accounts` → HTTP 200 (`8` virtual accounts)
+- `GET /api/v1/simulation/monte-carlo` → HTTP 200 (`OK`)
+- `GET /api/v1/simulation/acceptance` → HTTP 200 (`MANUAL_SIGNAL_NOT_READY`)
+- `GET /api/v1/dependencies/status` → HTTP 200 (`IMPORT_VERIFIED: 41`, `BLOCKED_COMPATIBILITY: 7`)
+- `GET /api/v1/dependencies/registry?status=BLOCKED_COMPATIBILITY` → HTTP 200 (`total: 7`)
 
 ## Failed Acceptance Gates (12)
 
@@ -52,7 +49,3 @@ Phase 55 completed historical dependency recovery across 55 unique Phase 01–54
 - `G33_operator_acceptance`: **FAIL**
 - `G34_regulatory_review_india`: **FAIL**
 - `G35_final_manual_acceptance`: **FAIL**
-
-## MOTI Summary
-
-> Hi Vishesh! Phase 55 audited 55 unique Phase 01-54 dependencies (38 import-verified, 7 newly installed, 0 unclassified) and ran live virtual capital survival simulations. Manual trading acceptance remains MANUAL_SIGNAL_NOT_READY with NO_APPROVED_CHAMPION, and live trading remains disabled.
