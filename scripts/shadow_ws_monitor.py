@@ -532,12 +532,202 @@ async def run_ws(duration_sec: int, execute_paper: bool = True) -> dict[str, Any
     return stats
 
 
+async def run_ws_persistent(flush_sec: int = 15, max_runtime_sec: int = 0, execute_paper: bool = True) -> dict[str, Any]:
+    """Maintain ONE uninterrupted Binance USD-M WebSocket connection indefinitely.
+
+    Archive flushing, REST mark/funding refresh, health heartbeats and account reconciliation
+    run on an internal timer (flush_sec) WITHOUT disconnecting the WebSocket stream.
+    """
+    t_proc_start = time.monotonic()
+    reconnect_count = 0
+    backoff = 2
+    last_flush_res: dict[str, Any] = {}
+    batch: list[dict[str, Any]] = []
+    seen_ids: set[tuple[str, str, int]] = set()
+    last_trade_seq: dict[str, int] = {}
+    last_rx_mono: float | None = None
+    max_gap_sec = 0.0
+    stats: dict[str, Any] = {
+        "raw_events": 0, "parsed_events": 0, "persisted_events": 0,
+        "filtered_events": 0, "dropped_events": 0, "duplicate_events": 0,
+        "sequence_gaps": 0, "book_ticker_events": 0, "trade_events": 0, "agg_trade_events": 0,
+        "eth_best_bid": None, "eth_best_ask": None, "btc_best_bid": None, "btc_best_ask": None,
+        "stream_source": "binance_usdm_ws_persistent_bookTicker_trade_aggTrade",
+    }
+    batch_idx = 0
+    ts_tag = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+
+    def _flush_and_reconcile(conn_uptime: float) -> dict[str, Any]:
+        nonlocal batch_idx, max_gap_sec
+        files_written: list[str] = []
+        if batch:
+            batch_idx += 1
+            n, fpath = _flush_parquet_batch(batch, batch_idx, ts_tag)
+            stats["persisted_events"] += n
+            if fpath:
+                files_written.append(fpath)
+            batch.clear()
+        if len(seen_ids) > 100000:
+            seen_ids.clear()
+
+        eth_pi = _fetch_premium_index("ETHUSDT")
+        btc_pi = _fetch_premium_index("BTCUSDT")
+        eth_mark = float(eth_pi["markPrice"]) if "markPrice" in eth_pi else None
+        eth_idx = float(eth_pi["indexPrice"]) if "indexPrice" in eth_pi else None
+        eth_fr = float(eth_pi["lastFundingRate"]) if "lastFundingRate" in eth_pi else None
+        btc_mark = float(btc_pi["markPrice"]) if "markPrice" in btc_pi else None
+
+        conn = _connect_db()
+        _ensure_tables(conn)
+        conn.execute(
+            """INSERT INTO shadow_ws_status
+               (book_ticker_events, agg_trade_events, trade_events, raw_events,
+                parsed_events, persisted_events, filtered_events, dropped_events,
+                duplicate_events, sequence_gaps,
+                eth_best_bid, eth_best_ask, btc_best_bid, btc_best_ask,
+                eth_mark_price, eth_index_price, eth_funding_rate, btc_mark_price,
+                stream_source, duration_sec, recorded_at_utc)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                stats["book_ticker_events"], stats["agg_trade_events"], stats["trade_events"],
+                stats["raw_events"], stats["parsed_events"], stats["persisted_events"],
+                stats["filtered_events"], stats["dropped_events"], stats["duplicate_events"],
+                stats["sequence_gaps"],
+                stats["eth_best_bid"], stats["eth_best_ask"],
+                stats["btc_best_bid"], stats["btc_best_ask"],
+                eth_mark, eth_idx, eth_fr, btc_mark,
+                stats["stream_source"], round(conn_uptime, 2), datetime.now(UTC).isoformat(),
+            ),
+        )
+        conn.commit()
+        quotes = {
+            "ETHUSDT": {"bid": stats["eth_best_bid"], "ask": stats["eth_best_ask"]},
+            "BTCUSDT": {"bid": stats["btc_best_bid"], "ask": stats["btc_best_ask"]},
+        }
+        reconcile = reconcile_open_positions_and_accounts(conn, quotes, {"ETHUSDT": eth_fr, "BTCUSDT": 0.0}) if execute_paper else {"reconciled_positions": 0, "accounting": []}
+        _upsert_health(conn, "live_ws_monitor", "HEALTHY", "CONNECTED_PERSISTENT", {
+            "connection_uptime_sec": round(conn_uptime, 2),
+            "reconnect_count": reconnect_count,
+            "max_gap_sec": round(max_gap_sec, 3),
+            "raw_events": stats["raw_events"],
+            "persisted_events": stats["persisted_events"],
+            "trade_events": stats["trade_events"],
+            "eth_best_bid": stats["eth_best_bid"],
+            "eth_best_ask": stats["eth_best_ask"],
+        }, restart_count=reconnect_count)
+        _upsert_health(conn, "paper_execution_monitor", "HEALTHY", "ACTIVE_VIRTUAL_ONLY", reconcile)
+        _upsert_health(conn, "market_archive_writer", "HEALTHY", "ZSTD_PARQUET_BATCHED_OK", {
+            "persisted_events": stats["persisted_events"], "batches": batch_idx, "files": files_written,
+        })
+        conn.close()
+        return {
+            "connection_uptime_sec": round(conn_uptime, 2),
+            "reconnect_count": reconnect_count,
+            "max_gap_sec": round(max_gap_sec, 3),
+            "raw_events": stats["raw_events"],
+            "persisted_events": stats["persisted_events"],
+            "trade_events": stats["trade_events"],
+            "eth_bid": stats["eth_best_bid"],
+        }
+
+    while True:
+        if max_runtime_sec > 0 and (time.monotonic() - t_proc_start) >= max_runtime_sec:
+            break
+        t_conn = time.monotonic()
+        last_flush = t_conn
+        try:
+            async with websockets.connect(WS_URL, ping_interval=20, open_timeout=10) as ws:
+                backoff = 2
+                while True:
+                    now_m = time.monotonic()
+                    if max_runtime_sec > 0 and (now_m - t_proc_start) >= max_runtime_sec:
+                        last_flush_res = _flush_and_reconcile(now_m - t_conn)
+                        print(json.dumps(last_flush_res), flush=True)
+                        return last_flush_res
+                    try:
+                        raw = await asyncio.wait_for(ws.recv(), timeout=2.0)
+                    except asyncio.TimeoutError:
+                        if (time.monotonic() - last_flush) >= flush_sec:
+                            last_flush_res = _flush_and_reconcile(time.monotonic() - t_conn)
+                            print(json.dumps(last_flush_res), flush=True)
+                            last_flush = time.monotonic()
+                        continue
+                    rx_m = time.monotonic()
+                    if last_rx_mono is not None:
+                        max_gap_sec = max(max_gap_sec, rx_m - last_rx_mono)
+                    last_rx_mono = rx_m
+                    rx_utc = datetime.now(UTC).isoformat()
+                    stats["raw_events"] += 1
+                    try:
+                        msg = json.loads(raw)
+                        data = msg.get("data", {})
+                        stream = msg.get("stream", "")
+                        evt = data.get("e", "")
+                        sym = data.get("s", "")
+                        stats["parsed_events"] += 1
+                    except Exception:
+                        stats["dropped_events"] += 1
+                        continue
+                    if stream.endswith("@bookTicker") or evt == "bookTicker":
+                        seq = int(data.get("u", 0))
+                        key = (sym, "bookTicker", seq)
+                        if key in seen_ids:
+                            stats["duplicate_events"] += 1
+                            continue
+                        seen_ids.add(key)
+                        stats["book_ticker_events"] += 1
+                        if sym == "ETHUSDT":
+                            stats["eth_best_bid"] = float(data["b"])
+                            stats["eth_best_ask"] = float(data["a"])
+                        elif sym == "BTCUSDT":
+                            stats["btc_best_bid"] = float(data["b"])
+                            stats["btc_best_ask"] = float(data["a"])
+                        batch.append({
+                            "stream": stream, "symbol": sym, "event_type": "bookTicker",
+                            "price": float(data["b"]), "ask_price": float(data["a"]),
+                            "qty": float(data.get("B", 0.0)), "exchange_ts_ms": int(data.get("T", 0)),
+                            "seq_id": seq, "receive_ts_utc": rx_utc,
+                        })
+                    elif stream.endswith("@trade") or evt == "trade":
+                        seq = int(data.get("t", 0))
+                        key = (sym, "trade", seq)
+                        if key in seen_ids:
+                            stats["duplicate_events"] += 1
+                            continue
+                        seen_ids.add(key)
+                        if sym in last_trade_seq and seq > last_trade_seq[sym] + 1:
+                            stats["sequence_gaps"] += (seq - last_trade_seq[sym] - 1)
+                        last_trade_seq[sym] = max(last_trade_seq.get(sym, 0), seq)
+                        stats["trade_events"] += 1
+                        batch.append({
+                            "stream": stream, "symbol": sym, "event_type": "trade",
+                            "price": float(data["p"]), "ask_price": float(data["p"]),
+                            "qty": float(data["q"]), "exchange_ts_ms": int(data.get("T", 0)),
+                            "seq_id": seq, "receive_ts_utc": rx_utc,
+                        })
+                    elif stream.endswith("@aggTrade") or evt == "aggTrade":
+                        stats["agg_trade_events"] += 1
+                    else:
+                        stats["filtered_events"] += 1
+
+                    if len(batch) >= ARCHIVE_BATCH_SIZE or (time.monotonic() - last_flush) >= flush_sec:
+                        last_flush_res = _flush_and_reconcile(time.monotonic() - t_conn)
+                        print(json.dumps(last_flush_res), flush=True)
+                        last_flush = time.monotonic()
+        except Exception as exc:
+            reconnect_count += 1
+            print(json.dumps({"ws_error": str(exc), "reconnect_count": reconnect_count, "retry_in_sec": backoff}), flush=True)
+            await asyncio.sleep(backoff)
+            backoff = min(backoff * 2, 60)
+    return last_flush_res
+
+
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--duration-sec", type=int, default=8)
     p.add_argument("--continuous", action="store_true")
     p.add_argument("--max-runtime-sec", type=int, default=0, help="0 = run indefinitely in --continuous mode")
-    p.add_argument("--cycle-sec", type=int, default=15)
+    p.add_argument("--cycle-sec", type=int, default=15, help="Archive flush & reconciliation interval (WS stays connected)")
     p.add_argument("--no-paper-exec", action="store_true")
     args = p.parse_args()
     if not args.continuous:
@@ -546,22 +736,8 @@ def main() -> None:
         return
 
     WS_PID_FILE.write_text(str(os.getpid()), encoding="utf-8")
-    t_start = time.monotonic()
-    backoff = 2
-    cycle = 0
     try:
-        while True:
-            if args.max_runtime_sec > 0 and (time.monotonic() - t_start) >= args.max_runtime_sec:
-                break
-            cycle += 1
-            try:
-                res = asyncio.run(run_ws(args.cycle_sec, execute_paper=not args.no_paper_exec))
-                backoff = 2
-                print(json.dumps({"cycle": cycle, "raw_events": res["raw_events"], "persisted_events": res["persisted_events"], "trade_events": res["trade_events"], "eth_bid": res.get("eth_best_bid")}), flush=True)
-            except Exception as exc:
-                print(json.dumps({"cycle": cycle, "error": str(exc), "retry_in_sec": backoff}), flush=True)
-                time.sleep(backoff)
-                backoff = min(backoff * 2, 60)
+        asyncio.run(run_ws_persistent(flush_sec=args.cycle_sec, max_runtime_sec=args.max_runtime_sec, execute_paper=not args.no_paper_exec))
     finally:
         WS_PID_FILE.unlink(missing_ok=True)
 
