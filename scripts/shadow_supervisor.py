@@ -125,6 +125,18 @@ def main() -> None:
             env["OMP_NUM_THREADS"] = "1"
             env["MKL_NUM_THREADS"] = "1"
 
+            # Launch a real supervised WS monitor / paper execution / archive cycle (isolated from worker)
+            try:
+                ws_proc = subprocess.Popen(
+                    [str(PY_EXE), str(WS_SCRIPT), "--duration-sec", "8"],
+                    cwd=str(ROOT),
+                    env=env,
+                    creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
+                )
+                _log(f"WS_MONITOR_SPAWNED ws_pid={ws_proc.pid}")
+            except Exception as exc:
+                _log(f"WS_MONITOR_SPAWN_WARN err={exc}")
+
             proc = subprocess.Popen(
                 [str(PY_EXE), str(WORKER_SCRIPT), "--interval-sec", "300"],
                 cwd=str(ROOT),

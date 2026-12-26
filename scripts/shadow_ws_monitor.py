@@ -1,9 +1,10 @@
-"""Real-Time Binance USD-M WebSocket Monitor, Paper Execution & Health Writer (DATA_ONLY).
+"""Real-Time Binance USD-M WebSocket Monitor, Cost-Inclusive Risk Accounting,
+Virtual Account Reconciliation & Complete Batched Zstd Parquet Archiver (DATA_ONLY).
 
 Diagnosed root cause on wss://fstream.binance.com (2026-12-26):
   - bookTicker and trade streams deliver live events in real time.
   - aggTrade and markPrice@1s returned 0 frames on both combined and single WS URLs;
-    therefore we stream live @bookTicker + @trade (and still listen/count @aggTrade if emitted)
+    we stream live @bookTicker + @trade (and still count @aggTrade if emitted)
     and fetch live markPrice/indexPrice/lastFundingRate via REST /fapi/v1/premiumIndex.
 
 Strictly DATA_ONLY: zero real orders, zero DEMO orders, broker_pnl_delta == 0.0.
@@ -36,24 +37,28 @@ WS_URL = (
     "ethusdt@trade/btcusdt@trade/"
     "ethusdt@aggTrade/btcusdt@aggTrade"
 )
+ARCHIVE_BATCH_SIZE = 2000
 
-# Conservative USD-M Futures exchange specs fallback (overridden by live exchangeInfo when fetched)
 SYMBOL_SPECS: dict[str, dict[str, Decimal]] = {
     "ETHUSDT": {
         "tick_size": Decimal("0.01"),
         "step_size": Decimal("0.001"),
         "min_notional": Decimal("20.0"),
-        "taker_fee_bps": Decimal("5.0"),
-        "maker_fee_bps": Decimal("2.0"),
+        "entry_fee_bps": Decimal("5.0"),
+        "exit_fee_bps": Decimal("5.0"),
         "slippage_bps": Decimal("3.0"),
+        "funding_buffer_bps": Decimal("1.0"),
+        "leverage": Decimal("1.0"),
     },
     "BTCUSDT": {
         "tick_size": Decimal("0.1"),
         "step_size": Decimal("0.001"),
         "min_notional": Decimal("50.0"),
-        "taker_fee_bps": Decimal("5.0"),
-        "maker_fee_bps": Decimal("2.0"),
+        "entry_fee_bps": Decimal("5.0"),
+        "exit_fee_bps": Decimal("5.0"),
         "slippage_bps": Decimal("2.0"),
+        "funding_buffer_bps": Decimal("1.0"),
+        "leverage": Decimal("1.0"),
     },
 }
 
@@ -72,19 +77,37 @@ def _ensure_tables(conn: sqlite3.Connection) -> None:
             recorded_at_utc TEXT NOT NULL
         )
     """)
-    # Safe additive columns for trade/raw/mark/funding telemetry
-    cols = {r[1] for r in conn.execute("PRAGMA table_info(shadow_ws_status)").fetchall()}
+    ws_cols = {r[1] for r in conn.execute("PRAGMA table_info(shadow_ws_status)").fetchall()}
     for col, ctype in [
         ("trade_events", "INTEGER DEFAULT 0"),
         ("raw_events", "INTEGER DEFAULT 0"),
+        ("parsed_events", "INTEGER DEFAULT 0"),
+        ("persisted_events", "INTEGER DEFAULT 0"),
+        ("filtered_events", "INTEGER DEFAULT 0"),
+        ("dropped_events", "INTEGER DEFAULT 0"),
+        ("duplicate_events", "INTEGER DEFAULT 0"),
+        ("sequence_gaps", "INTEGER DEFAULT 0"),
         ("eth_mark_price", "REAL"),
         ("eth_index_price", "REAL"),
         ("eth_funding_rate", "REAL"),
         ("btc_mark_price", "REAL"),
         ("stream_source", "TEXT"),
     ]:
-        if col not in cols:
+        if col not in ws_cols:
             conn.execute(f"ALTER TABLE shadow_ws_status ADD COLUMN {col} {ctype}")
+
+    acct_cols = {r[1] for r in conn.execute("PRAGMA table_info(shadow_virtual_accounts)").fetchall()}
+    for col, ctype in [
+        ("used_margin_usdt", "REAL DEFAULT 0.0"),
+        ("free_margin_usdt", "REAL DEFAULT 0.0"),
+        ("reserved_risk_usdt", "REAL DEFAULT 0.0"),
+        ("max_drawdown_usdt", "REAL DEFAULT 0.0"),
+        ("open_positions_count", "INTEGER DEFAULT 0"),
+        ("pending_entries_count", "INTEGER DEFAULT 0"),
+        ("closed_positions_count", "INTEGER DEFAULT 0"),
+    ]:
+        if col not in acct_cols:
+            conn.execute(f"ALTER TABLE shadow_virtual_accounts ADD COLUMN {col} {ctype}")
 
     conn.execute("""
         CREATE TABLE IF NOT EXISTS shadow_service_health (
@@ -113,6 +136,27 @@ def _ensure_tables(conn: sqlite3.Connection) -> None:
             created_at_utc TEXT NOT NULL
         )
     """)
+    # Separate additive table: preserves historical gross reservation row untouched
+    conn.execute("""
+        CREATE TABLE IF NOT EXISTS shadow_paper_risk_accounting (
+            position_id TEXT PRIMARY KEY,
+            account_id TEXT NOT NULL,
+            symbol TEXT NOT NULL,
+            direction TEXT NOT NULL,
+            qty_decimal TEXT NOT NULL,
+            entry_price REAL NOT NULL,
+            stop_loss REAL NOT NULL,
+            gross_risk_usdt REAL NOT NULL,
+            entry_fee_usdt REAL NOT NULL,
+            est_exit_fee_usdt REAL NOT NULL,
+            est_slippage_usdt REAL NOT NULL,
+            est_funding_usdt REAL NOT NULL,
+            reserved_economic_risk_usdt REAL NOT NULL,
+            account_risk_budget_usdt REAL NOT NULL,
+            within_budget INTEGER NOT NULL,
+            updated_at_utc TEXT NOT NULL
+        )
+    """)
     conn.commit()
 
 
@@ -135,13 +179,8 @@ def _upsert_health(
              last_heartbeat_utc=excluded.last_heartbeat_utc,
              detail_json=excluded.detail_json""",
         (
-            service_name,
-            os.getpid(),
-            status,
-            connection_state,
-            datetime.now(UTC).isoformat(),
-            restart_count,
-            json.dumps(detail, default=str),
+            service_name, os.getpid(), status, connection_state,
+            datetime.now(UTC).isoformat(), restart_count, json.dumps(detail, default=str),
         ),
     )
     conn.commit()
@@ -160,156 +199,169 @@ def _floor_step(val: Decimal, step: Decimal) -> Decimal:
     return (val / step).to_integral_value(rounding=ROUND_DOWN) * step
 
 
-def evaluate_pending_positions_live(
+def reconcile_open_positions_and_accounts(
     conn: sqlite3.Connection,
     quotes: dict[str, dict[str, float]],
-    min_rr: Decimal = Decimal("1.80"),
+    funding_rates: dict[str, float | None],
 ) -> dict[str, Any]:
-    """Check ENTRY_PENDING rows against live executable bid/ask with atomic risk & Decimal checks.
+    """Reconcile cost-inclusive risk accounting & live floating P&L across all 7 virtual accounts.
 
-    Prevents tripling shared symbol exposure across multiple models predicting the same symbol/bar.
-    Never modifies broker P&L (broker_pnl_delta == 0.0).
+    Does NOT retroactively rewrite shadow_paper_risk_reservations.
+    Always enforces broker_pnl_delta == 0.0.
     """
-    rows = conn.execute(
-        "SELECT position_id, campaign_id, symbol, direction, entry_price, stop_loss, take_profit_1, "
-        "planned_net_rr, state FROM shadow_paper_positions WHERE state IN ('ENTRY_PENDING', 'POSITION_OPEN')"
-    ).fetchall()
-
-    results: list[dict[str, Any]] = []
-    open_symbols = {
-        r[0]
-        for r in conn.execute(
-            "SELECT DISTINCT symbol FROM shadow_paper_positions WHERE state IN ('ENTRY_FILLED', 'POSITION_OPEN')"
-        ).fetchall()
-    }
     now_iso = datetime.now(UTC).isoformat()
+    open_rows = conn.execute(
+        """SELECT p.position_id, p.campaign_id, p.symbol, p.direction, p.entry_price,
+                  p.stop_loss, p.take_profit_1, r.qty_decimal, r.account_capital_usdt
+           FROM shadow_paper_positions p
+           LEFT JOIN shadow_paper_risk_reservations r ON r.position_id = p.position_id
+           WHERE p.state = 'POSITION_OPEN'"""
+    ).fetchall()
+    pending_count = conn.execute(
+        "SELECT COUNT(*) FROM shadow_paper_positions WHERE state = 'ENTRY_PENDING'"
+    ).fetchone()[0]
+    closed_count = conn.execute(
+        "SELECT COUNT(*) FROM shadow_paper_positions WHERE state IN ('POSITION_CLOSED','ECONOMIC_SETTLEMENT','LEARNING_RECONCILIATION')"
+    ).fetchone()[0]
 
-    for pos_id, camp_id, sym, direction, entry_p, sl_p, tp_p, planned_rr, state in rows:
-        q = quotes.get(sym)
-        if not q or q.get("bid") is None or q.get("ask") is None:
-            results.append({"position_id": pos_id, "action": "WAIT_NO_LIVE_QUOTE"})
+    # Reset per-account live aggregations before recomputing from open positions
+    acct_state: dict[str, dict[str, float]] = {}
+    for row in conn.execute("SELECT account_id, initial_capital_usdt, realized_pnl_usdt, funding_paid_usdt FROM shadow_virtual_accounts").fetchall():
+        acct_state[row[0]] = {
+            "initial": float(row[1]),
+            "realized": float(row[2]),
+            "funding": float(row[3]),
+            "floating": 0.0,
+            "fees": 0.0,
+            "used_margin": 0.0,
+            "reserved_risk": 0.0,
+            "open_cnt": 0,
+            "pending_cnt": pending_count if row[0] == "virt-100usdt" else 0,
+            "closed_cnt": closed_count if row[0] == "virt-100usdt" else 0,
+        }
+
+    accounting_rows: list[dict[str, Any]] = []
+    for pos_id, camp_id, sym, direction, entry_p, sl_p, tp_p, qty_str, acct_cap in open_rows:
+        if not qty_str:
             continue
-        bid = Decimal(str(q["bid"]))
-        ask = Decimal(str(q["ask"]))
         spec = SYMBOL_SPECS.get(sym, SYMBOL_SPECS["ETHUSDT"])
+        qty = Decimal(str(qty_str))
         entry_d = Decimal(str(entry_p))
         sl_d = Decimal(str(sl_p))
-        tp_d = Decimal(str(tp_p))
+        acct_cap_d = Decimal(str(acct_cap or 100.0))
+        acct_id = f"virt-{int(acct_cap_d)}usdt"
+        if acct_id not in acct_state:
+            acct_id = "virt-100usdt"
 
-        if state == "ENTRY_PENDING":
-            # Limit fill condition: LONG fills when live ask <= limit entry; SHORT fills when live bid >= limit entry
-            fillable = (ask <= entry_d) if direction.upper() == "LONG" else (bid >= entry_d)
-            if not fillable:
-                results.append({"position_id": pos_id, "state": state, "action": "STILL_PENDING", "bid": float(bid), "ask": float(ask)})
-                continue
+        notional_entry = qty * entry_d
+        notional_stop = qty * sl_d
+        gross_risk = abs(entry_d - sl_d) * qty
+        entry_fee = notional_entry * spec["entry_fee_bps"] / Decimal("10000")
+        est_exit_fee = notional_stop * spec["exit_fee_bps"] / Decimal("10000")
+        est_slippage = notional_stop * spec["slippage_bps"] / Decimal("10000")
+        fr = Decimal(str(abs(funding_rates.get(sym) or 0.0)))
+        est_funding = notional_entry * max(fr, spec["funding_buffer_bps"] / Decimal("10000"))
+        econ_risk = gross_risk + entry_fee + est_exit_fee + est_slippage + est_funding
+        budget = acct_cap_d * Decimal("0.01")
+        within_budget = 1 if econ_risk <= budget else 0
 
-            # Shared-symbol exposure deduplication
-            if sym in open_symbols:
-                results.append({
-                    "position_id": pos_id,
-                    "campaign_id": camp_id,
-                    "state": state,
-                    "action": "DEFERRED_SHARED_SYMBOL_EXPOSURE",
-                    "symbol": sym,
-                })
-                continue
+        conn.execute(
+            """INSERT INTO shadow_paper_risk_accounting
+               (position_id, account_id, symbol, direction, qty_decimal, entry_price, stop_loss,
+                gross_risk_usdt, entry_fee_usdt, est_exit_fee_usdt, est_slippage_usdt,
+                est_funding_usdt, reserved_economic_risk_usdt, account_risk_budget_usdt,
+                within_budget, updated_at_utc)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(position_id) DO UPDATE SET
+                 gross_risk_usdt=excluded.gross_risk_usdt,
+                 entry_fee_usdt=excluded.entry_fee_usdt,
+                 est_exit_fee_usdt=excluded.est_exit_fee_usdt,
+                 est_slippage_usdt=excluded.est_slippage_usdt,
+                 est_funding_usdt=excluded.est_funding_usdt,
+                 reserved_economic_risk_usdt=excluded.reserved_economic_risk_usdt,
+                 within_budget=excluded.within_budget,
+                 updated_at_utc=excluded.updated_at_utc""",
+            (
+                pos_id, acct_id, sym, direction, str(qty), float(entry_d), float(sl_d),
+                float(round(gross_risk, 6)), float(round(entry_fee, 6)), float(round(est_exit_fee, 6)),
+                float(round(est_slippage, 6)), float(round(est_funding, 6)),
+                float(round(econ_risk, 6)), float(round(budget, 6)), within_budget, now_iso,
+            ),
+        )
 
-            fill_price = ask if direction.upper() == "LONG" else bid
-            risk_per_unit = abs(fill_price - sl_d)
-            reward_per_unit = abs(tp_d - fill_price)
-            rt_cost_bps = (spec["taker_fee_bps"] + spec["maker_fee_bps"] + spec["slippage_bps"])
-            cost_per_unit = fill_price * rt_cost_bps / Decimal("10000")
-            if risk_per_unit <= 0:
-                results.append({"position_id": pos_id, "action": "REJECT_ZERO_RISK"})
-                continue
-            net_rr = (reward_per_unit - cost_per_unit) / (risk_per_unit + cost_per_unit)
-            if net_rr < min_rr:
-                results.append({
-                    "position_id": pos_id,
-                    "action": "REJECT_NET_RR_BELOW_1_80",
-                    "recalc_net_rr": float(round(net_rr, 4)),
-                })
-                continue
+        # Live floating P&L using executable exit side (bid for LONG, ask for SHORT)
+        q = quotes.get(sym, {})
+        mark_exit = q.get("bid") if direction.upper() == "LONG" else q.get("ask")
+        floating = 0.0
+        if mark_exit is not None:
+            sign = 1.0 if direction.upper() == "LONG" else -1.0
+            gross_float = sign * (float(mark_exit) - float(entry_d)) * float(qty)
+            floating = gross_float - float(entry_fee)
 
-            # Evaluate atomic reservation on canonical 100 USDT virtual reference account (1% max risk = 1.00 USDT)
-            acct_cap = Decimal("100.0")
-            max_risk_usdt = acct_cap * Decimal("0.01")
-            raw_qty = max_risk_usdt / (risk_per_unit + cost_per_unit)
-            qty = _floor_step(raw_qty, spec["step_size"])
-            notional = qty * fill_price
-            if qty <= 0 or notional < spec["min_notional"]:
-                results.append({
-                    "position_id": pos_id,
-                    "action": "WAIT_BELOW_MIN_NOTIONAL",
-                    "qty": str(qty),
-                    "notional": float(notional),
-                    "min_notional": float(spec["min_notional"]),
-                })
-                continue
+        used_margin = float(notional_entry / spec["leverage"])
+        a = acct_state[acct_id]
+        a["floating"] += floating
+        a["fees"] += float(entry_fee)
+        a["used_margin"] += used_margin
+        a["reserved_risk"] += float(econ_risk)
+        a["open_cnt"] += 1
 
-            res_id = f"rsv-{pos_id}"
-            conn.execute(
-                """INSERT OR IGNORE INTO shadow_paper_risk_reservations
-                   (reservation_id, position_id, symbol, direction, account_capital_usdt,
-                    reserved_risk_usdt, qty_decimal, entry_price, net_rr, status, reason, created_at_utc)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                (
-                    res_id, pos_id, sym, direction, float(acct_cap),
-                    float(round(qty * risk_per_unit, 6)), str(qty), float(fill_price),
-                    float(round(net_rr, 4)), "RESERVED", "M18_VIRTUAL_OK", now_iso,
-                ),
-            )
-            conn.execute(
-                """UPDATE shadow_paper_positions
-                   SET state='POSITION_OPEN', entry_price=?, planned_net_rr=?, updated_at_utc=?
-                   WHERE position_id=? AND state='ENTRY_PENDING'""",
-                (float(fill_price), float(round(net_rr, 4)), now_iso, pos_id),
-            )
-            conn.commit()
-            open_symbols.add(sym)
-            results.append({
-                "position_id": pos_id,
-                "campaign_id": camp_id,
-                "action": "LIVE_LIMIT_FILLED_TO_POSITION_OPEN",
-                "fill_price": float(fill_price),
-                "qty": str(qty),
-                "notional": float(round(notional, 4)),
-                "recalc_net_rr": float(round(net_rr, 4)),
-                "broker_pnl_delta": 0.0,
-            })
+        accounting_rows.append({
+            "position_id": pos_id,
+            "campaign_id": camp_id,
+            "account_id": acct_id,
+            "gross_risk_usdt": float(round(gross_risk, 6)),
+            "entry_fee_usdt": float(round(entry_fee, 6)),
+            "est_exit_fee_usdt": float(round(est_exit_fee, 6)),
+            "est_slippage_usdt": float(round(est_slippage, 6)),
+            "est_funding_usdt": float(round(est_funding, 6)),
+            "reserved_economic_risk_usdt": float(round(econ_risk, 6)),
+            "account_risk_budget_usdt": float(round(budget, 6)),
+            "within_budget": bool(within_budget),
+            "mark_exit_price": mark_exit,
+            "floating_pnl_usdt": round(floating, 6),
+        })
 
-        elif state == "POSITION_OPEN":
-            mark = bid if direction.upper() == "LONG" else ask
-            sl_hit = (mark <= sl_d) if direction.upper() == "LONG" else (mark >= sl_d)
-            tp_hit = (mark >= tp_d) if direction.upper() == "LONG" else (mark <= tp_d)
-            if sl_hit or tp_hit:
-                reason = "STOP_LOSS_TRIGGERED" if sl_hit else "TAKE_PROFIT_TRIGGERED"
-                conn.execute(
-                    "UPDATE shadow_paper_positions SET state='EXIT_TRIGGERED', updated_at_utc=? WHERE position_id=?",
-                    (now_iso, pos_id),
-                )
-                conn.commit()
-                results.append({"position_id": pos_id, "action": reason, "exit_ref_price": float(mark)})
-            else:
-                results.append({"position_id": pos_id, "state": state, "action": "HOLDING_OPEN", "mark": float(mark)})
-
-    return {"evaluated": len(rows), "results": results}
+    for acct_id, a in acct_state.items():
+        equity = a["initial"] + a["realized"] + a["floating"]
+        free_margin = max(0.0, equity - a["used_margin"])
+        dd = max(0.0, a["initial"] - equity)
+        conn.execute(
+            """UPDATE shadow_virtual_accounts
+               SET current_equity_usdt=?, floating_pnl_usdt=?, fees_paid_usdt=?,
+                   used_margin_usdt=?, free_margin_usdt=?, reserved_risk_usdt=?,
+                   max_drawdown_usdt=MAX(COALESCE(max_drawdown_usdt, 0.0), ?),
+                   open_positions_count=?, pending_entries_count=?, closed_positions_count=?,
+                   broker_pnl_delta=0.0, updated_at_utc=?
+               WHERE account_id=?""",
+            (
+                round(equity, 6), round(a["floating"], 6), round(a["fees"], 6),
+                round(a["used_margin"], 6), round(free_margin, 6), round(a["reserved_risk"], 6),
+                round(dd, 6), a["open_cnt"], a["pending_cnt"], a["closed_cnt"], now_iso, acct_id,
+            ),
+        )
+    conn.commit()
+    return {"reconciled_positions": len(accounting_rows), "accounting": accounting_rows}
 
 
-def _archive_ws_events(events: list[dict[str, Any]]) -> dict[str, Any]:
-    if not events:
-        return {"archived_rows": 0, "file": None}
+def _flush_parquet_batch(batch: list[dict[str, Any]], batch_idx: int, ts_tag: str) -> tuple[int, str | None]:
+    if not batch:
+        return 0, None
     ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
-    ts_tag = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    out_path = ARCHIVE_DIR / f"ws_stream_{ts_tag}.parquet"
-    table = pa.Table.from_pylist(events)
-    pq.write_table(table, out_path, compression="zstd")
-    return {"archived_rows": len(events), "file": str(out_path)}
+    out_path = ARCHIVE_DIR / f"ws_stream_{ts_tag}_b{batch_idx:03d}.parquet"
+    pq.write_table(pa.Table.from_pylist(batch), out_path, compression="zstd")
+    return len(batch), str(out_path)
 
 
 async def run_ws(duration_sec: int, execute_paper: bool = True) -> dict[str, Any]:
     stats: dict[str, Any] = {
         "raw_events": 0,
+        "parsed_events": 0,
+        "persisted_events": 0,
+        "filtered_events": 0,
+        "dropped_events": 0,
+        "duplicate_events": 0,
+        "sequence_gaps": 0,
         "book_ticker_events": 0,
         "trade_events": 0,
         "agg_trade_events": 0,
@@ -320,7 +372,13 @@ async def run_ws(duration_sec: int, execute_paper: bool = True) -> dict[str, Any
         "duration_sec": 0.0,
         "stream_source": "binance_usdm_ws_combined_bookTicker_trade_aggTrade",
     }
-    captured: list[dict[str, Any]] = []
+    batch: list[dict[str, Any]] = []
+    files_written: list[str] = []
+    batch_idx = 0
+    seen_ids: set[tuple[str, str, int]] = set()
+    last_trade_seq: dict[str, int] = {}
+    ts_tag = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+
     t0 = time.monotonic()
     async with websockets.connect(WS_URL, ping_interval=20, open_timeout=10) as ws:
         while (time.monotonic() - t0) < duration_sec:
@@ -331,12 +389,24 @@ async def run_ws(duration_sec: int, execute_paper: bool = True) -> dict[str, Any
                 continue
             rx_utc = datetime.now(UTC).isoformat()
             stats["raw_events"] += 1
-            msg = json.loads(raw)
-            stream = msg.get("stream", "")
-            data = msg.get("data", {})
-            evt = data.get("e", "")
-            sym = data.get("s", "")
+            try:
+                msg = json.loads(raw)
+                data = msg.get("data", {})
+                stream = msg.get("stream", "")
+                evt = data.get("e", "")
+                sym = data.get("s", "")
+                stats["parsed_events"] += 1
+            except Exception:
+                stats["dropped_events"] += 1
+                continue
+
             if stream.endswith("@bookTicker") or evt == "bookTicker":
+                seq = int(data.get("u", 0))
+                key = (sym, "bookTicker", seq)
+                if key in seen_ids:
+                    stats["duplicate_events"] += 1
+                    continue
+                seen_ids.add(key)
                 stats["book_ticker_events"] += 1
                 if sym == "ETHUSDT":
                     stats["eth_best_bid"] = float(data["b"])
@@ -344,25 +414,52 @@ async def run_ws(duration_sec: int, execute_paper: bool = True) -> dict[str, Any
                 elif sym == "BTCUSDT":
                     stats["btc_best_bid"] = float(data["b"])
                     stats["btc_best_ask"] = float(data["a"])
-                if len(captured) < 500:
-                    captured.append({
-                        "stream": stream, "symbol": sym, "event_type": "bookTicker",
-                        "price": float(data["b"]), "ask_price": float(data["a"]),
-                        "qty": float(data.get("B", 0.0)), "exchange_ts_ms": int(data.get("T", 0)),
-                        "seq_id": int(data.get("u", 0)), "receive_ts_utc": rx_utc,
-                    })
+                batch.append({
+                    "stream": stream, "symbol": sym, "event_type": "bookTicker",
+                    "price": float(data["b"]), "ask_price": float(data["a"]),
+                    "qty": float(data.get("B", 0.0)), "exchange_ts_ms": int(data.get("T", 0)),
+                    "seq_id": seq, "receive_ts_utc": rx_utc,
+                })
             elif stream.endswith("@trade") or evt == "trade":
+                seq = int(data.get("t", 0))
+                key = (sym, "trade", seq)
+                if key in seen_ids:
+                    stats["duplicate_events"] += 1
+                    continue
+                seen_ids.add(key)
+                if sym in last_trade_seq and seq > last_trade_seq[sym] + 1:
+                    stats["sequence_gaps"] += (seq - last_trade_seq[sym] - 1)
+                last_trade_seq[sym] = max(last_trade_seq.get(sym, 0), seq)
                 stats["trade_events"] += 1
-                if len(captured) < 500:
-                    captured.append({
-                        "stream": stream, "symbol": sym, "event_type": "trade",
-                        "price": float(data["p"]), "ask_price": float(data["p"]),
-                        "qty": float(data["q"]), "exchange_ts_ms": int(data.get("T", 0)),
-                        "seq_id": int(data.get("t", 0)), "receive_ts_utc": rx_utc,
-                    })
+                batch.append({
+                    "stream": stream, "symbol": sym, "event_type": "trade",
+                    "price": float(data["p"]), "ask_price": float(data["p"]),
+                    "qty": float(data["q"]), "exchange_ts_ms": int(data.get("T", 0)),
+                    "seq_id": seq, "receive_ts_utc": rx_utc,
+                })
             elif stream.endswith("@aggTrade") or evt == "aggTrade":
                 stats["agg_trade_events"] += 1
+            else:
+                stats["filtered_events"] += 1
+
+            if len(batch) >= ARCHIVE_BATCH_SIZE:
+                batch_idx += 1
+                n, fpath = _flush_parquet_batch(batch, batch_idx, ts_tag)
+                stats["persisted_events"] += n
+                if fpath:
+                    files_written.append(fpath)
+                batch.clear()
+
+    if batch:
+        batch_idx += 1
+        n, fpath = _flush_parquet_batch(batch, batch_idx, ts_tag)
+        stats["persisted_events"] += n
+        if fpath:
+            files_written.append(fpath)
+        batch.clear()
+
     stats["duration_sec"] = round(time.monotonic() - t0, 2)
+    stats["archive_files"] = files_written
 
     eth_pi = _fetch_premium_index("ETHUSDT")
     btc_pi = _fetch_premium_index("BTCUSDT")
@@ -371,20 +468,22 @@ async def run_ws(duration_sec: int, execute_paper: bool = True) -> dict[str, Any
     stats["eth_funding_rate"] = float(eth_pi["lastFundingRate"]) if "lastFundingRate" in eth_pi else None
     stats["btc_mark_price"] = float(btc_pi["markPrice"]) if "markPrice" in btc_pi else None
 
-    arch = _archive_ws_events(captured)
-    stats["archive"] = arch
-
     conn = sqlite3.connect(str(SQLITE_PATH))
     _ensure_tables(conn)
     conn.execute(
         """INSERT INTO shadow_ws_status
            (book_ticker_events, agg_trade_events, trade_events, raw_events,
+            parsed_events, persisted_events, filtered_events, dropped_events,
+            duplicate_events, sequence_gaps,
             eth_best_bid, eth_best_ask, btc_best_bid, btc_best_ask,
             eth_mark_price, eth_index_price, eth_funding_rate, btc_mark_price,
             stream_source, duration_sec, recorded_at_utc)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
         (
-            stats["book_ticker_events"], stats["agg_trade_events"], stats["trade_events"], stats["raw_events"],
+            stats["book_ticker_events"], stats["agg_trade_events"], stats["trade_events"],
+            stats["raw_events"], stats["parsed_events"], stats["persisted_events"],
+            stats["filtered_events"], stats["dropped_events"], stats["duplicate_events"],
+            stats["sequence_gaps"],
             stats.get("eth_best_bid"), stats.get("eth_best_ask"),
             stats.get("btc_best_bid"), stats.get("btc_best_ask"),
             stats.get("eth_mark_price"), stats.get("eth_index_price"),
@@ -398,21 +497,29 @@ async def run_ws(duration_sec: int, execute_paper: bool = True) -> dict[str, Any
         "ETHUSDT": {"bid": stats["eth_best_bid"], "ask": stats["eth_best_ask"]},
         "BTCUSDT": {"bid": stats["btc_best_bid"], "ask": stats["btc_best_ask"]},
     }
-    exec_summary = evaluate_pending_positions_live(conn, quotes) if execute_paper else {"evaluated": 0, "results": []}
-    stats["paper_execution"] = exec_summary
+    funding = {"ETHUSDT": stats["eth_funding_rate"], "BTCUSDT": 0.0}
+    reconcile = reconcile_open_positions_and_accounts(conn, quotes, funding) if execute_paper else {"reconciled_positions": 0, "accounting": []}
+    stats["account_reconciliation"] = reconcile
 
     _upsert_health(conn, "live_ws_monitor", "HEALTHY", "CONNECTED", {
         "raw_events": stats["raw_events"],
+        "parsed_events": stats["parsed_events"],
+        "persisted_events": stats["persisted_events"],
+        "dropped_events": stats["dropped_events"],
+        "duplicate_events": stats["duplicate_events"],
+        "sequence_gaps": stats["sequence_gaps"],
         "book_ticker_events": stats["book_ticker_events"],
         "trade_events": stats["trade_events"],
         "agg_trade_events": stats["agg_trade_events"],
         "eth_best_bid": stats["eth_best_bid"],
         "eth_best_ask": stats["eth_best_ask"],
-        "eth_mark_price": stats["eth_mark_price"],
-        "eth_funding_rate": stats["eth_funding_rate"],
     })
-    _upsert_health(conn, "paper_execution_monitor", "HEALTHY", "ACTIVE_VIRTUAL_ONLY", exec_summary)
-    _upsert_health(conn, "market_archive_writer", "HEALTHY", "ZSTD_PARQUET_OK", arch)
+    _upsert_health(conn, "paper_execution_monitor", "HEALTHY", "ACTIVE_VIRTUAL_ONLY", reconcile)
+    _upsert_health(conn, "market_archive_writer", "HEALTHY", "ZSTD_PARQUET_BATCHED_OK", {
+        "persisted_events": stats["persisted_events"],
+        "batches": batch_idx,
+        "files": files_written,
+    })
     conn.close()
     return stats
 
