@@ -133,6 +133,123 @@ async def post_size_preview(payload: SizingPreviewRequest):
     return calculate_personalized_sizing(payload)
 
 
+class UniverseCapitalRequest(CapitalProfile):
+    max_rows: int = 25
+
+
+def _infer_min_notional(symbol: str) -> str:
+    if symbol == "BTCUSDT":
+        return "100"
+    if symbol == "ETHUSDT":
+        return "20"
+    return "5"
+
+
+@router.post("/analyze-universe")
+def post_analyze_universe(payload: UniverseCapitalRequest, request: Request):
+    """Evaluate user's balance against ALL analyzed crypto futures symbols in cf_symbol_analyses."""
+    import sqlite3
+    from decimal import Decimal, ROUND_DOWN
+    from pathlib import Path
+
+    t_start = datetime.now(UTC)
+    db_path = Path(__file__).resolve().parents[3] / "data" / "sqlite" / "trading_system.db"
+    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5.0)
+    conn.execute("PRAGMA busy_timeout=5000")
+    conn.row_factory = sqlite3.Row
+    try:
+        rows = conn.execute(
+            "SELECT symbol, mark_price, bid, ask, spread_bps, liquidity_tier, liquidity_score, "
+            "quote_volume_24h, market_regime, mtf_alignment, top_direction, top_rank_score, "
+            "analyzed_at_utc, data_state FROM cf_symbol_analyses "
+            "WHERE mark_price > 0 ORDER BY COALESCE(liquidity_score, 0) DESC"
+        ).fetchall()
+    finally:
+        conn.close()
+
+    bal = Decimal(str(payload.balance))
+    risk_pct = Decimal(str(payload.risk_per_trade_pct)) / Decimal("100")
+    risk_budget = bal * risk_pct
+    max_lev = max(1, int(payload.max_leverage))
+    sl_pct = Decimal("0.02")
+    tp_pct = Decimal("0.044")  # 1:2.20 nominal
+    rt_cost_pct = Decimal("0.0020")  # conservative 20 bps round-trip cost buffer
+
+    feasible_count = 0
+    fresh_count = 0
+    evaluated: list[dict] = []
+    now_ts = t_start.timestamp()
+    for r in rows:
+        sym = str(r["symbol"])
+        px = Decimal(str(r["mark_price"]))
+        if px <= 0:
+            continue
+        ts_str = str(r["analyzed_at_utc"] or "")
+        age_sec = None
+        is_fresh = False
+        try:
+            age_sec = max(0.0, now_ts - datetime.fromisoformat(ts_str.replace("Z", "+00:00")).timestamp())
+            is_fresh = age_sec <= 360.0
+        except Exception:
+            pass
+        if is_fresh:
+            fresh_count += 1
+
+        min_notional = Decimal(_infer_min_notional(sym))
+        loss_per_unit = px * (sl_pct + rt_cost_pct)
+        raw_qty = risk_budget / loss_per_unit if loss_per_unit > 0 else Decimal("0")
+        notional = raw_qty * px
+        margin = notional / Decimal(str(max_lev))
+        size_ok = notional >= min_notional and margin <= bal and raw_qty > 0
+        if size_ok:
+            feasible_count += 1
+
+        if len(evaluated) < max(1, min(100, int(payload.max_rows))):
+            est_loss = (raw_qty * loss_per_unit).quantize(Decimal("0.0001"), rounding=ROUND_DOWN) if size_ok else Decimal("0")
+            est_profit = (raw_qty * px * (tp_pct - rt_cost_pct)).quantize(Decimal("0.0001"), rounding=ROUND_DOWN) if size_ok else Decimal("0")
+            evaluated.append({
+                "symbol": sym,
+                "mark_price": float(px),
+                "liquidity_tier": r["liquidity_tier"],
+                "liquidity_score": round(float(r["liquidity_score"] or 0.0), 2),
+                "spread_bps": round(float(r["spread_bps"] or 0.0), 3) if r["spread_bps"] is not None else None,
+                "market_regime": r["market_regime"],
+                "mtf_alignment": r["mtf_alignment"],
+                "top_direction": r["top_direction"],
+                "top_rank_score": round(float(r["top_rank_score"] or 0.0), 2),
+                "analysis_age_sec": round(age_sec, 1) if age_sec is not None else None,
+                "is_fresh": is_fresh,
+                "size_status": "SIZE_FEASIBLE" if size_ok else "CAPITAL_INSUFFICIENT",
+                "est_qty": str(raw_qty.quantize(Decimal("0.0001"), rounding=ROUND_DOWN)) if size_ok else "0",
+                "est_margin": str(margin.quantize(Decimal("0.0001"), rounding=ROUND_DOWN)) if size_ok else "0",
+                "est_loss_at_sl": str(est_loss),
+                "est_profit_at_tp": str(est_profit),
+                "min_notional": str(min_notional),
+                "final_decision": "WAIT",
+                "reason": "Strategy validation & probability calibration pending (LEVEL 2 SHADOW)." if size_ok else f"Below min notional ({min_notional} USDT) at {payload.risk_per_trade_pct}% risk.",
+            })
+
+    elapsed_ms = round((datetime.now(UTC) - t_start).total_seconds() * 1000.0, 2)
+    return {
+        "balance": str(bal),
+        "currency": payload.currency,
+        "risk_per_trade_pct": str(payload.risk_per_trade_pct),
+        "risk_budget_usdt": str(risk_budget.quantize(Decimal("0.0001"), rounding=ROUND_DOWN)),
+        "max_leverage": max_lev,
+        "universe_analyzed": len(rows),
+        "fresh_count": fresh_count,
+        "stale_count": len(rows) - fresh_count,
+        "capital_feasible_count": feasible_count,
+        "economically_qualified_count": 0,
+        "final_decision": "WAIT",
+        "reason": "WAIT — No qualified opportunity for your available capital (independent validation & probability calibration pending).",
+        "elapsed_ms": elapsed_ms,
+        "execution_allowed": False,
+        "account_source": "MANUAL_UNVERIFIED",
+        "rows": evaluated,
+    }
+
+
 @router.get("/milestones")
 def get_win_rate_milestones(request: Request):
     """Honest persisted exploratory win-rate milestone status (50/60/70/80%)."""

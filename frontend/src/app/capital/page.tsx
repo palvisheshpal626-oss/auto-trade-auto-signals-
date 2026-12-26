@@ -57,16 +57,17 @@ type AutoPlanRow = {
   reason: string;
 };
 
-const BALANCE_PRESETS = ["10", "25", "50", "100", "250", "500", "1000", "5000", "10000"] as const;
+type UniverseMeta = {
+  universeAnalyzed: number;
+  freshCount: number;
+  staleCount: number;
+  capitalFeasibleCount: number;
+  qualifiedCount: number;
+  elapsedMs: number;
+  headline: string;
+};
 
-// Planning-only instrument specs (used strictly for automatic feasibility preview; never enables execution)
-const AUTO_SPECS = [
-  { symbol: "BTCUSDT", entry: "87000", sl: "85260", tp1: "90828", step: "0.001", minQty: "0.001", minNotional: "100" },
-  { symbol: "ETHUSDT", entry: "1576", sl: "1544.48", tp1: "1645.34", step: "0.001", minQty: "0.001", minNotional: "20" },
-  { symbol: "SOLUSDT", entry: "135", sl: "132.30", tp1: "140.94", step: "0.01", minQty: "0.01", minNotional: "5" },
-  { symbol: "XRPUSDT", entry: "2.15", sl: "2.107", tp1: "2.2446", step: "0.1", minQty: "0.1", minNotional: "5" },
-  { symbol: "BNBUSDT", entry: "620", sl: "607.60", tp1: "647.28", step: "0.01", minQty: "0.01", minNotional: "5" },
-] as const;
+const BALANCE_PRESETS = ["10", "25", "50", "100", "250", "500", "1000", "5000", "10000"] as const;
 
 const CONSERVATIVE_DEFAULTS = {
   risk_per_trade_pct: "0.5",
@@ -173,6 +174,7 @@ function CapitalEditor({ venue }: { venue: Venue }) {
   const [brokerBusy, setBrokerBusy] = useState(false);
   const [analyzing, setAnalyzing] = useState(false);
   const [autoPlan, setAutoPlan] = useState<AutoPlanRow[] | null>(null);
+  const [universeMeta, setUniverseMeta] = useState<UniverseMeta | null>(null);
   const [showAdvanced, setShowAdvanced] = useState(false);
   const [statusMsg, setStatusMsg] = useState("");
   const [error, setError] = useState("");
@@ -273,45 +275,48 @@ function CapitalEditor({ venue }: { venue: Venue }) {
     try {
       const saved = await saveBalance(form.balance);
       if (!saved) return;
-      const riskPct = form.risk_per_trade_pct || "0.5";
-      const lev = Number(form.max_leverage) || 5;
-      const rows: AutoPlanRow[] = [];
-      for (const sp of AUTO_SPECS) {
-        const resp = await fetch(`${getApiBaseUrl()}/api/v1/capital/size-preview`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            venue: "BINANCE_FUTURES",
-            account_currency: form.currency || defaultCurrency,
-            balance: form.balance,
-            equity: form.balance,
-            available_margin: form.balance,
-            risk_per_trade_pct: riskPct,
-            symbol: sp.symbol,
-            direction: "LONG",
-            entry_price: sp.entry,
-            stop_loss: sp.sl,
-            take_profit_1: sp.tp1,
-            max_leverage: lev,
-            step_size: sp.step,
-            min_qty: sp.minQty,
-            min_notional: sp.minNotional,
-            contract_multiplier: "1",
-          }),
-        });
-        const d = await resp.json();
-        const eligibleSize = resp.ok && d.qualification_status === "PLANNING_ONLY_SIZED";
-        rows.push({
-          symbol: sp.symbol,
-          eligibleSize,
-          qty: d.quantity ?? "—",
-          margin: d.estimated_initial_margin ?? "—",
-          lossAtSl: d.estimated_loss_at_sl ?? "—",
-          profitAtTp: d.estimated_profit_at_tp ?? "—",
-          minCap: d.minimum_required_capital ?? "—",
-          reason: Array.isArray(d.rejection_reasons) && d.rejection_reasons.length > 0 ? d.rejection_reasons.join(", ") : "Size feasible (strategy validation pending)",
-        });
+      const nextForm: Form = {
+        ...CONSERVATIVE_DEFAULTS,
+        ...form,
+        currency: form.currency || defaultCurrency,
+        balance: String(form.balance).trim(),
+        equity: String(form.balance).trim(),
+        available_margin: String(form.balance).trim(),
+      };
+      const payload = {
+        ...Object.fromEntries(
+          fields.map(([key]) => [key, key === "daily_profit_target_pct" && !nextForm[key] ? null : nextForm[key]]),
+        ),
+        max_rows: 25,
+      };
+      const resp = await fetch(`${getApiBaseUrl()}/api/v1/capital/analyze-universe`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const d = await resp.json();
+      if (!resp.ok) {
+        throw new Error(String(d.detail ?? `Universe analysis failed (HTTP ${resp.status})`));
       }
+      const rows: AutoPlanRow[] = (Array.isArray(d.rows) ? d.rows : []).map((r: Record<string, unknown>) => ({
+        symbol: String(r.symbol ?? ""),
+        eligibleSize: r.size_status === "SIZE_FEASIBLE",
+        qty: String(r.est_qty ?? "0"),
+        margin: String(r.est_margin ?? "0"),
+        lossAtSl: String(r.est_loss_at_sl ?? "0"),
+        profitAtTp: String(r.est_profit_at_tp ?? "0"),
+        minCap: String(r.min_notional ?? "—"),
+        reason: String(r.reason ?? ""),
+      }));
+      setUniverseMeta({
+        universeAnalyzed: Number(d.universe_analyzed ?? 0),
+        freshCount: Number(d.fresh_count ?? 0),
+        staleCount: Number(d.stale_count ?? 0),
+        capitalFeasibleCount: Number(d.capital_feasible_count ?? 0),
+        qualifiedCount: Number(d.economically_qualified_count ?? 0),
+        elapsedMs: Number(d.elapsed_ms ?? 0),
+        headline: String(d.reason ?? "WAIT — No qualified opportunity for your available capital."),
+      });
       setAutoPlan(rows);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Automatic capital analysis failed");
@@ -443,9 +448,9 @@ function CapitalEditor({ venue }: { venue: Venue }) {
         <section className="space-y-3 rounded-2xl border border-[#293a55] bg-[#141e32] p-5">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#ffb020]/40 bg-[#ffb020]/10 px-4 py-3">
             <div>
-              <div className="text-base font-bold text-[#ffb020]">WAIT — No qualified opportunity for your available capital.</div>
+              <div className="text-base font-bold text-[#ffb020]">{universeMeta?.headline ?? "WAIT — No qualified opportunity for your available capital."}</div>
               <div className="text-xs text-[#f1f5ff]/80">
-                Size-feasible instruments for {form.balance} {form.currency || defaultCurrency}: <strong>{eligibleCount} / {autoPlan.length}</strong>. Strategy validation &amp; probability calibration gates have not passed yet.
+                Universe scanned: <strong>{universeMeta?.universeAnalyzed ?? autoPlan.length}</strong> symbols (fresh: <strong>{universeMeta?.freshCount ?? 0}</strong>, stale: <strong>{universeMeta?.staleCount ?? 0}</strong>) • Size-feasible for {form.balance} {form.currency || defaultCurrency}: <strong>{universeMeta?.capitalFeasibleCount ?? eligibleCount}</strong> • Economically qualified: <strong>{universeMeta?.qualifiedCount ?? 0}</strong> • <strong>{universeMeta?.elapsedMs ?? 0} ms</strong> (showing top {autoPlan.length} by liquidity).
               </div>
             </div>
           </div>
