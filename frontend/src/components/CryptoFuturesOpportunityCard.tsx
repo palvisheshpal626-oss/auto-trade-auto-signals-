@@ -67,6 +67,23 @@ export interface UnifiedOpportunityCardData {
   calibration_reason?: string | null;
   calibration_model_version?: string | null;
   calibration_sample_size?: number | null;
+  trade_probability?: {
+    trade_win_prob_pct?: number | null;
+    trade_loss_prob_pct?: number | null;
+    breakeven_prob_pct?: number | null;
+    experimental_win_prob_pct?: number | null;
+    experimental_loss_prob_pct?: number | null;
+    experimental_breakeven_prob_pct?: number | null;
+    historical_strategy_win_rate_pct?: number | null;
+    effective_sample_size?: number | null;
+    uncertainty_low_pct?: number | null;
+    uncertainty_high_pct?: number | null;
+    validation_status?: string;
+    is_validated?: boolean;
+    display_label?: string;
+    unavailable_reason?: string | null;
+    validation_progress?: string | null;
+  } | null;
   quant_intelligence?: {
     meta_decision?: string;
     meta_reason?: string;
@@ -285,25 +302,140 @@ export function CryptoFuturesOpportunityCard({
         </div>
       </div>
 
-      {/* Row 3: Plain-English AI Explanation + Win Probability Pill */}
-      <div className="mt-3.5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#293a55]/80 bg-[#0e1525]/90 px-4 py-3">
+      {/* Row 3: Prominent Trade Win Probability Panel (Validated / Experimental / Unavailable) */}
+      {(() => {
+        const tp = item.trade_probability;
+        const isValid = Boolean(tp?.is_validated && tp.trade_win_prob_pct != null) || hasValidatedProb;
+        const winPct = isValid
+          ? (tp?.trade_win_prob_pct ?? (item.calibrated_probability != null ? item.calibrated_probability * 100 : null))
+          : (tp?.experimental_win_prob_pct ?? null);
+        const lossPct = isValid
+          ? (tp?.trade_loss_prob_pct ?? null)
+          : (tp?.experimental_loss_prob_pct ?? null);
+        const bePct = isValid
+          ? (tp?.breakeven_prob_pct ?? null)
+          : (tp?.experimental_breakeven_prob_pct ?? null);
+        const histWr = tp?.historical_strategy_win_rate_pct ?? item.historical_observed_win_rate_pct ?? null;
+        const nEff = tp?.effective_sample_size ?? item.resolved_sample_size ?? item.calibration_sample_size ?? null;
+        const ciLo = tp?.uncertainty_low_pct ?? item.win_rate_ci_95_low ?? null;
+        const ciHi = tp?.uncertainty_high_pct ?? item.win_rate_ci_95_high ?? null;
+        const barWin = winPct != null ? Math.max(0, Math.min(100, winPct)) : 0;
+        const barLoss = lossPct != null ? Math.max(0, Math.min(100 - barWin, lossPct)) : 0;
+        const badgeText = isValid
+          ? "VALIDATED"
+          : winPct != null
+            ? "Experimental probability — Not validated"
+            : "Win Probability: Not Available";
+        const badgeCls = isValid
+          ? "border-[#00e5a0]/50 bg-[#00e5a0]/15 text-[#00e5a0]"
+          : winPct != null
+            ? "border-[#ffb020]/50 bg-[#ffb020]/15 text-[#ffb020]"
+            : "border-[#293a55] bg-[#19263d] text-[#94a3b8]";
+        const reasonText =
+          tp?.unavailable_reason ||
+          item.calibration_reason ||
+          (!isValid ? "Independent validation pending" : null);
+
+        return (
+          <div
+            data-testid={`prob-panel-${item.symbol}`}
+            className="mt-3.5 rounded-xl border border-[#293a55] bg-[#0e1525] p-4"
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <span className="text-xs font-bold uppercase tracking-wider text-[#94a3b8]">
+                  Trade Win Probability
+                </span>
+                <span className={`rounded-md border px-2 py-0.5 text-[11px] font-semibold ${badgeCls}`}>
+                  {badgeText}
+                </span>
+              </div>
+              {reasonText && !isValid ? (
+                <span className="text-[11px] text-[#94a3b8]">
+                  Reason: {reasonText}
+                  {tp?.validation_progress ? ` (${tp.validation_progress})` : ""}
+                </span>
+              ) : null}
+            </div>
+
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              <div>
+                <div className="text-[11px] font-medium text-[#94a3b8]">
+                  {isValid ? "Win Probability" : winPct != null ? "Experimental Win Est." : "Win Probability"}
+                </div>
+                <div
+                  className={`font-mono text-[26px] font-extrabold leading-tight tabular-nums ${
+                    isValid ? "text-[#00e5a0]" : winPct != null ? "text-[#ffb020]" : "text-[#94a3b8]"
+                  }`}
+                >
+                  {winPct != null ? `${winPct.toFixed(2)}%` : "N/A"}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] font-medium text-[#94a3b8]">
+                  {isValid ? "Loss Probability" : lossPct != null ? "Experimental Loss Est." : "Loss Probability"}
+                </div>
+                <div
+                  className={`font-mono text-[26px] font-extrabold leading-tight tabular-nums ${
+                    lossPct != null ? "text-[#ff476f]" : "text-[#94a3b8]"
+                  }`}
+                >
+                  {lossPct != null ? `${lossPct.toFixed(2)}%` : "N/A"}
+                </div>
+              </div>
+              <div>
+                <div className="text-[11px] font-medium text-[#94a3b8]">Historical Strategy Win Rate</div>
+                <div className="font-mono text-[26px] font-extrabold leading-tight text-[#f1f5ff] tabular-nums">
+                  {histWr != null ? `${histWr.toFixed(2)}%` : "N/A"}
+                </div>
+              </div>
+            </div>
+
+            {/* Green / Red / Timeout Probability Bar */}
+            <div className="mt-3 h-2.5 w-full overflow-hidden rounded-full border border-[#293a55] bg-[#19263d]">
+              {winPct != null || lossPct != null ? (
+                <div className="flex h-full w-full">
+                  <div
+                    className={`h-full transition-all ${isValid ? "bg-[#00e5a0]" : "bg-[#00e5a0]/55"}`}
+                    style={{ width: `${barWin}%` }}
+                  />
+                  <div
+                    className={`h-full transition-all ${isValid ? "bg-[#ff476f]" : "bg-[#ff476f]/55"}`}
+                    style={{ width: `${barLoss}%` }}
+                  />
+                  {bePct != null && bePct > 0 ? (
+                    <div className="h-full flex-1 bg-[#64748b]/40" title={`Flat/Timeout: ${bePct.toFixed(2)}%`} />
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+
+            <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-[#94a3b8]">
+              <span>
+                Effective samples: <strong className="text-[#f1f5ff]">{nEff ?? "N/A"}</strong>
+              </span>
+              <span>
+                Uncertainty range:{" "}
+                <strong className="text-[#f1f5ff]">
+                  {ciLo != null && ciHi != null ? `${ciLo.toFixed(1)}% – ${ciHi.toFixed(1)}%` : "N/A"}
+                </strong>
+              </span>
+              {bePct != null ? (
+                <span>
+                  Flat/timeout: <strong className="text-[#f1f5ff]">{bePct.toFixed(2)}%</strong>
+                </span>
+              ) : null}
+            </div>
+          </div>
+        );
+      })()}
+
+      {/* Row 4: Plain-English AI Explanation */}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#293a55]/80 bg-[#0e1525]/90 px-4 py-3">
         <p className="max-w-3xl text-[14px] leading-snug text-[#f1f5ff]">
           <span className="mr-1.5 font-semibold text-[#00e5ff]">AI Summary:</span>
           {summary}
         </p>
-        <div className="flex flex-wrap items-center gap-2 text-[13px]">
-          <span
-            className={`rounded-lg border px-2.5 py-1 font-semibold ${
-              hasValidatedProb
-                ? "border-[#00e5a0]/40 bg-[#00e5a0]/10 text-[#00e5a0]"
-                : "border-[#293a55] bg-[#19263d] text-[#94a3b8]"
-            }`}
-          >
-            {hasValidatedProb
-              ? `Win probability: ${(Number(item.calibrated_probability) * 100).toFixed(1)}%`
-              : "Win probability: Not available"}
-          </span>
-        </div>
       </div>
 
       {/* Row 4: Action Footer + Collapsed "View Full AI Analysis" Toggle */}

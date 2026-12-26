@@ -204,6 +204,9 @@ def answer_moti_query(
     ctx = dict(context or {})
     safety = check_execution_safety(text)
     intent = classify_moti_intent(text)
+    low_t = text.lower()
+    if any(k in low_t for k in ("win prob", "chance of winning", "chance of losing", "winning probability", "probability reliable", "probability unavailable")):
+        intent = "WIN_PROBABILITY_QUERY"
     sym = extract_symbol(text) or ctx.get("last_symbol") or "BTCUSDT"
     tf = extract_timeframe(text) or ctx.get("last_timeframe") or "H1"
     cap = extract_capital_amount(text)
@@ -216,6 +219,48 @@ def answer_moti_query(
             "Live trading remains disabled (`shadow_mode=true`, `live_trading_enabled=false`). "
             "I can analyze the market or prepare a manual read-only trade plan instead."
         )
+    elif intent == "WIN_PROBABILITY_QUERY":
+        tool_used = "trade_win_probability_service"
+        from app.crypto_futures.trade_win_probability_service import get_probability_universe_summary
+
+        summary = get_probability_universe_summary()
+        rows = summary.get("rows") or []
+        sym_rows = [r for r in rows if r.get("symbol") == sym]
+        if "highest" in low_t or "best" in low_t:
+            best = max(rows, key=lambda r: float(r.get("experimental_win_prob_pct") or -1.0), default=None)
+            if best:
+                body = (
+                    f"Hi Vishesh! The highest experimental win probability is {best['symbol']} {best['direction']} "
+                    f"at {best['experimental_win_prob_pct']:.2f}% (loss {best['experimental_loss_prob_pct']:.2f}%, "
+                    f"timeout/flat {best['experimental_breakeven_prob_pct']:.2f}%). "
+                    f"Status: {best['display_label']} ({best['unavailable_reason']}: {best['validation_progress']}). "
+                    "It is NOT validated for real-account trading; decision remains WAIT."
+                )
+                evidence = best
+            else:
+                body = "Hi Vishesh! Win Probability: Not Available. No probability model artifact is currently loaded."
+        elif sym_rows:
+            chosen = max(sym_rows, key=lambda r: float(r.get("experimental_win_prob_pct") or -1.0))
+            if chosen.get("is_validated"):
+                body = (
+                    f"Hi Vishesh! For {chosen['symbol']} {chosen['direction']}, the validated trade win probability is "
+                    f"{chosen['trade_win_prob_pct']:.2f}% and loss probability is {chosen['trade_loss_prob_pct']:.2f}%. "
+                    "Economic and risk qualification must still pass."
+                )
+            elif chosen.get("experimental_win_prob_pct") is not None:
+                body = (
+                    f"Hi Vishesh! For {chosen['symbol']} {chosen['direction']}, the validated Win Probability is Not Available. "
+                    f"The experimental 48h triple-barrier estimate is {chosen['experimental_win_prob_pct']:.2f}% win, "
+                    f"{chosen['experimental_loss_prob_pct']:.2f}% loss, and {chosen['experimental_breakeven_prob_pct']:.2f}% timeout/flat "
+                    f"(95% uncertainty {chosen['uncertainty_low_pct']:.2f}%–{chosen['uncertainty_high_pct']:.2f}%, "
+                    f"n={chosen['effective_sample_size']}). Reason: {chosen['unavailable_reason']} ({chosen['validation_progress']}). "
+                    "This is experimental and NOT validated for live trading; decision remains WAIT."
+                )
+            else:
+                body = f"Hi Vishesh! For {sym}, Win Probability is Not Available ({chosen.get('unavailable_reason')})."
+            evidence = chosen
+        else:
+            body = f"Hi Vishesh! Win Probability for {sym} is Not Available (MODEL_UNAVAILABLE). Live trading remains disabled."
     elif intent == "MARKET_STATUS":
         tool_used = "liquidity_snapshot"
         p31 = _load_json("phase31_live_orderbook.json")

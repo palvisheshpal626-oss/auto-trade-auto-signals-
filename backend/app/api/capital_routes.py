@@ -242,6 +242,19 @@ def _evaluate_universe_rows(
         )
         corr_ok = bool(corr_eval["allowed"])
 
+        from app.crypto_futures.trade_win_probability_service import evaluate_trade_win_probability
+
+        prob_contract = evaluate_trade_win_probability(
+            symbol=sym,
+            direction=eval_dir,
+            is_fresh=is_fresh,
+            strategy_validated=False,
+            historical_strategy_win_rate_pct=None,
+            historical_sample_size=None,
+            breakeven_required_prob_pct=float(dyn_cost["breakeven_win_prob"]) * 100.0,
+            net_rr=float(dyn_cost["net_rr"]),
+        )
+
         is_qualified = bool(is_fresh and size_ok and q_sig is not None and net_rr_ok and corr_ok)
         if q_sig is not None and not net_rr_ok:
             net_rr_rejected_count += 1
@@ -298,6 +311,7 @@ def _evaluate_universe_rows(
                 "breakeven_win_prob": dyn_cost["breakeven_win_prob"],
                 "expected_net_value_r": dyn_cost["expected_net_value_r"],
                 "expected_value_status": dyn_cost["expected_value_status"],
+                "trade_probability": prob_contract,
                 "correlation_allowed": corr_ok,
                 "correlation_reasons": corr_eval["rejection_reasons"],
                 "final_decision": final_dec,
@@ -402,6 +416,14 @@ def post_analyze_universe(payload: UniverseCapitalRequest, request: Request):
         open_exposures=open_exposures,
         corr_matrix=corr_matrix,
     )
+
+
+@router.get("/probability-summary")
+def get_capital_probability_summary():
+    """Shared Trade Win Probability contract snapshot across tracked liquid pairs."""
+    from app.crypto_futures.trade_win_probability_service import get_probability_universe_summary
+
+    return get_probability_universe_summary()
 
 
 @router.get("/milestones")
