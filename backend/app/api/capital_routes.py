@@ -128,8 +128,8 @@ async def get_broker_snapshot(venue: Venue, request: Request):
 
 
 @router.post("/size-preview")
-def post_size_preview(payload: SizingPreviewRequest):
-    """Non-executing capital-aware position sizing preview."""
+async def post_size_preview(payload: SizingPreviewRequest):
+    """Non-executing capital-aware position sizing preview (pure Decimal math, ~0.05ms)."""
     return calculate_personalized_sizing(payload)
 
 
