@@ -438,16 +438,29 @@ export function CryptoFuturesOpportunityCard({
         </p>
       </div>
 
-      {/* Row 4: Action Footer + Collapsed "View Full AI Analysis" Toggle */}
+      {/* Row 5: Action Controls — MONITOR THIS MARKET, TRADE NOW, Full AI Analysis */}
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-        <button
-          type="button"
-          onClick={() => setExpanded((v) => !v)}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-[#293a55] bg-[#19263d] px-3 py-1.5 text-xs font-semibold text-[#00e5ff] transition-colors hover:border-[#00e5ff]/45 hover:bg-[#19263d]/90"
-        >
-          {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
-          {expanded ? "Hide Full AI Analysis" : "View Full AI Analysis"}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <MonitorAndTradeActions
+            symbol={item.symbol}
+            timeframe={item.timeframe || "H1"}
+            direction={rawDir}
+            entryPrice={item.entry_price ?? null}
+            stopLoss={item.stop_loss ?? null}
+            takeProfit1={item.take_profit_1 ?? null}
+            strategyId={item.selected_strategy}
+            isQualified={isQualified}
+            blockingReason={allReasons[0] ?? "Strategy validation & probability calibration pending"}
+          />
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#293a55] bg-[#19263d] px-3 py-1.5 text-xs font-semibold text-[#00e5ff] transition-colors hover:border-[#00e5ff]/45 hover:bg-[#19263d]/90"
+          >
+            {expanded ? <ChevronUp className="h-3.5 w-3.5" /> : <ChevronDown className="h-3.5 w-3.5" />}
+            {expanded ? "Hide Full AI Analysis" : "View Full AI Analysis"}
+          </button>
+        </div>
 
         <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#293a55] bg-[#0e1525] px-2.5 py-1 text-[11px] font-medium text-[#94a3b8]">
           <Lock className="h-3 w-3 text-[#ffb020]" />
@@ -506,5 +519,109 @@ export function CryptoFuturesOpportunityCard({
         </div>
       )}
     </div>
+  );
+}
+
+
+const READINESS_API = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
+
+function MonitorAndTradeActions({
+  symbol,
+  timeframe,
+  direction,
+  entryPrice,
+  stopLoss,
+  takeProfit1,
+  strategyId,
+  isQualified,
+  blockingReason,
+}: {
+  symbol: string;
+  timeframe: string;
+  direction: string;
+  entryPrice: number | null;
+  stopLoss: number | null;
+  takeProfit1: number | null;
+  strategyId?: string;
+  isQualified: boolean;
+  blockingReason: string;
+}) {
+  const [monitoring, setMonitoring] = useState(false);
+  const [statusText, setStatusText] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  async function toggleMonitor() {
+    setBusy(true);
+    try {
+      if (monitoring) {
+        const res = await fetch(`${READINESS_API}/api/v1/readiness/monitor/stop`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ symbol }),
+        });
+        if (res.ok) {
+          setMonitoring(false);
+          setStatusText("Monitoring stopped");
+        }
+      } else {
+        const res = await fetch(`${READINESS_API}/api/v1/readiness/monitor/start`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            symbol,
+            timeframe,
+            direction,
+            strategy_id: strategyId,
+            entry_price: entryPrice,
+            stop_loss: stopLoss,
+            take_profit_1: takeProfit1,
+            moti_alerts_enabled: true,
+          }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          setMonitoring(true);
+          setStatusText(data?.snapshot?.readiness_state || "MONITORING ACTIVE");
+        }
+      }
+    } catch {
+      setStatusText("Backend unreachable");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        disabled={busy}
+        onClick={toggleMonitor}
+        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition-colors ${
+          monitoring
+            ? "border-[#3b82f6]/60 bg-[#3b82f6]/20 text-[#00e5ff]"
+            : "border-[#00e5ff]/45 bg-[#00e5ff]/10 text-[#00e5ff] hover:bg-[#00e5ff]/20"
+        }`}
+      >
+        {monitoring ? "MONITORING ACTIVE" : "MONITOR THIS MARKET"}
+      </button>
+      <button
+        type="button"
+        disabled={!isQualified}
+        title={isQualified ? "Open manual trading plan (non-executing)" : `Disabled: ${blockingReason}`}
+        className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-extrabold ${
+          isQualified
+            ? "border-[#00e5a0]/60 bg-[#00e5a0]/20 text-[#00e5a0] hover:bg-[#00e5a0]/30"
+            : "cursor-not-allowed border-[#293a55] bg-[#19263d]/50 text-[#64748b]"
+        }`}
+      >
+        {isQualified ? "TRADE NOW" : "TRADE NOW (WAIT)"}
+      </button>
+      {statusText ? (
+        <Link href="/active-trades" className="text-[11px] font-medium text-[#00e5ff] underline-offset-2 hover:underline">
+          {statusText}
+        </Link>
+      ) : null}
+    </>
   );
 }

@@ -35,6 +35,7 @@ from app.api.platform_routes import router as platform_router
 from app.api.quant_research_routes import router as quant_research_router
 from app.api.risk_routes import router as risk_router
 from app.api.capital_routes import router as capital_router
+from app.api.trade_readiness_routes import router as trade_readiness_router
 from app.api.routes import router as system_router
 from app.api.scanner_routes import router as scanner_router
 from app.api.smc_routes import router as smc_router
@@ -280,6 +281,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(paper_router)
     app.include_router(risk_router)
     app.include_router(capital_router)
+    app.include_router(trade_readiness_router)
     app.include_router(execution_router)
     app.include_router(exchange_execution_router)
     app.include_router(crypto_futures_router)

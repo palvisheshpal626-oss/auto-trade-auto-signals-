@@ -207,6 +207,8 @@ def answer_moti_query(
     low_t = text.lower()
     if any(k in low_t for k in ("win prob", "chance of winning", "chance of losing", "winning probability", "probability reliable", "probability unavailable")):
         intent = "WIN_PROBABILITY_QUERY"
+    elif any(k in low_t for k in ("monitoring", "monitored market", "ready to trade", "still showing wait", "closest to readiness", "current position", "profit or loss", "stop loss approaching", "my active trade")):
+        intent = "MONITOR_POSITION_QUERY"
     sym = extract_symbol(text) or ctx.get("last_symbol") or "BTCUSDT"
     tf = extract_timeframe(text) or ctx.get("last_timeframe") or "H1"
     cap = extract_capital_amount(text)
@@ -219,6 +221,34 @@ def answer_moti_query(
             "Live trading remains disabled (`shadow_mode=true`, `live_trading_enabled=false`). "
             "I can analyze the market or prepare a manual read-only trade plan instead."
         )
+    elif intent == "MONITOR_POSITION_QUERY":
+        tool_used = "trade_readiness_monitor"
+        from app.crypto_futures.trade_readiness_monitor import list_manual_positions, list_monitored_markets
+
+        mons = list_monitored_markets(active_only=True)
+        pos_list = list_manual_positions(status="OPEN")
+        if any(k in low_t for k in ("position", "profit or loss", "stop loss approaching", "active trade")):
+            if pos_list:
+                p0 = pos_list[0]
+                fpnl = p0.get("estimated_floating_pnl_usdt")
+                pnl_txt = f"{fpnl:+.2f} USDT (estimated from public mark price)" if fpnl is not None else "unavailable"
+                body = (
+                    f"Hi Vishesh! You have {len(pos_list)} manually confirmed open position(s). "
+                    f"Primary position: {p0['symbol']} {p0['direction']} qty {p0['remaining_qty']} from entry {p0['entry_price']}, "
+                    f"current mark {p0.get('last_mark_price')}, estimated floating P&L: {pnl_txt}."
+                )
+                evidence = {"open_count": len(pos_list), "primary": p0}
+            else:
+                body = "Hi Vishesh! You currently have zero manually confirmed open positions."
+                evidence = {"open_count": 0}
+        else:
+            if mons:
+                summary_txt = ", ".join(f"{m['symbol']} ({m['readiness_state']})" for m in mons[:4])
+                body = f"Hi Vishesh! I am currently monitoring {len(mons)} market(s): {summary_txt}."
+                evidence = {"monitored_count": len(mons), "symbols": [m["symbol"] for m in mons]}
+            else:
+                body = "Hi Vishesh! No markets are currently being monitored. Open any chart or signal card and click Monitor This Market."
+                evidence = {"monitored_count": 0}
     elif intent == "WIN_PROBABILITY_QUERY":
         tool_used = "trade_win_probability_service"
         from app.crypto_futures.trade_win_probability_service import get_probability_universe_summary
