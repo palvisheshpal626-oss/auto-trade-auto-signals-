@@ -54,7 +54,7 @@ class CryptoFuturesEngine:
 
     def __init__(self, services: Any) -> None:
         self.services = services
-        self.data = BinanceFuturesDataEngine(duckdb_store=getattr(services, "duckdb", None), ws_max_symbols=12)
+        self.data = BinanceFuturesDataEngine(duckdb_store=getattr(services, "duckdb", None), ws_max_symbols=36)
         self.derivatives = FuturesDerivativesIntelligence()
         self.analyzer = FuturesTechnicalAnalyzer()
         self.store = FuturesSignalStore(services.sqlite)
@@ -120,7 +120,7 @@ class CryptoFuturesEngine:
             await asyncio.sleep(20.0)
             while self._running:
                 try:
-                    await self.run_scan_cycle(max_symbols=10, timeframes=DEFAULT_SCAN_TFS)
+                    await self.run_scan_cycle(max_symbols=20, timeframes=DEFAULT_SCAN_TFS)
                 except asyncio.CancelledError:
                     break
                 except Exception as exc:

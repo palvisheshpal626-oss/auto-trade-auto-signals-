@@ -378,6 +378,9 @@ def calibrate_probability_model(
         probs = np.clip(clf.predict_proba(X_test)[:, 1], 1e-5, 1.0 - 1e-5)
 
         brier = round(float(brier_score_loss(y_test, probs)), 4)
+        base_rate = float(np.mean(y_train))
+        brier_ref = round(float(brier_score_loss(y_test, np.full(len(y_test), base_rate))), 4)
+        bss = round((1.0 - (brier / brier_ref)) if brier_ref > 1e-12 else 0.0, 4)
         ll = round(float(log_loss(y_test, probs, labels=[0, 1])), 4)
 
         bins: list[dict[str, Any]] = []
@@ -397,18 +400,21 @@ def calibrate_probability_model(
 
         coef = float(clf.coef_[0][0])
         intercept = float(clf.intercept_[0])
-        if n >= promoted_min and brier < 0.25:
+        if n >= promoted_min and brier < 0.25 and bss > 0.0:
             status = "CALIBRATED"
             avail = True
             display = "CALIBRATED"
-            reason = f"Chronological holdout Brier={brier} (<0.25 baseline), log_loss={ll}, n={n}."
+            reason = (
+                f"Chronological holdout Brier={brier} (< ref {brier_ref}, BSS={bss:+.4f}), "
+                f"log_loss={ll}, n={n}."
+            )
         else:
-            status = "PRELIMINARY_CALIBRATION"
+            status = "CALIBRATED_PROBABILITY_UNAVAILABLE" if n >= promoted_min else "PRELIMINARY_CALIBRATION"
             avail = False
             display = WIN_PROB_UNAVAILABLE
             reason = (
-                f"Preliminary Platt fit only (n={n} < {promoted_min} promotion floor or Brier={brier} >= 0.25). "
-                "Do not rely on calibrated probability for sizing."
+                f"Calibration skill gate failed (n={n}/{promoted_min}, Brier={brier}, ref={brier_ref}, "
+                f"BSS={bss:+.4f}; requires BSS > 0 vs train base rate). Do not rely on raw score as win probability."
             )
 
         return {
@@ -417,6 +423,8 @@ def calibrate_probability_model(
             "display": display,
             "reason": reason,
             "brier_score": brier,
+            "brier_ref": brier_ref,
+            "brier_skill_score": bss,
             "log_loss": ll,
             "reliability_diagram": bins,
             "calibrated_probability_available": avail,
