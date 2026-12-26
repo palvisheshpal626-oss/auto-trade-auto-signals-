@@ -117,3 +117,51 @@ def get_shadow_ws_status() -> dict:
     finally:
         conn.close()
     return {"latest": dict(row) if row else None}
+
+
+@router.get("/l2-depth")
+def get_shadow_l2_depth() -> dict:
+    """Read-only summary of real synchronized L2 depth Zstd Parquet archives."""
+    import glob
+    import duckdb
+
+    l2_dir = Path(__file__).resolve().parents[3] / "data" / "archives" / "l2_depth"
+    files = sorted(glob.glob(str(l2_dir / "*.parquet")))
+    if not files:
+        return {"files_count": 0, "total_rows": 0, "is_synchronized_l2": False, "symbols": []}
+    con = duckdb.connect()
+    try:
+        rows = con.execute(
+            "SELECT symbol, COUNT(*) AS rows, "
+            "AVG(spread_bps) AS avg_spread_bps, "
+            "AVG(imb_l5) AS avg_imb_l5, "
+            "AVG(imb_l20) AS avg_imb_l20, "
+            "SUM(gap_count) AS total_gaps, "
+            "MAX(exchange_ts_ms) AS latest_ts_ms "
+            "FROM read_parquet(?) GROUP BY symbol ORDER BY symbol",
+            [files],
+        ).fetchall()
+    finally:
+        con.close()
+    cols = ["symbol", "rows", "avg_spread_bps", "avg_imb_l5", "avg_imb_l20", "total_gaps", "latest_ts_ms"]
+    syms = [dict(zip(cols, r)) for r in rows]
+    return {
+        "files_count": len(files),
+        "total_rows": sum(int(s["rows"]) for s in syms),
+        "is_synchronized_l2": True,
+        "symbols": syms,
+        "note": "Initial synchronized L2 capture; 15m-7d continuous checkpoints pending real elapsed time.",
+    }
+
+
+@router.get("/research-envs")
+def get_research_envs() -> dict:
+    """Live status of isolated CPython 3.11.17 quantitative research environments."""
+    from app.crypto_futures.research_env_router import OP_ENV_ALLOWLIST, ROUTER_VERSION, ResearchEnvRouter
+
+    router = ResearchEnvRouter()
+    return {
+        "router_version": ROUTER_VERSION,
+        "envs": router.available_envs(),
+        "allowlisted_ops": sorted(OP_ENV_ALLOWLIST.keys()),
+    }

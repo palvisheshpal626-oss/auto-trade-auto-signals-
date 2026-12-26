@@ -123,6 +123,17 @@ export function TerminalShell({ statusData, backendError, children }: TerminalSh
   const prevMt5Ref = useRef<string | null>(null);
   const [floatingCollapsed, setFloatingCollapsed] = useState(false);
   const [aiSidePanelOpen, setAiSidePanelOpen] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [liveTelemetry, setLiveTelemetry] = useState<{
+    hbCycle?: number;
+    hbId?: number;
+    wsPersisted?: number;
+    wsRaw?: number;
+    wsReconnects?: number;
+    l2Rows?: number;
+    l2Symbols?: number;
+    l2Gaps?: number;
+  }>({});
   const showFloatingRobot =
     prefs.robotEnabled &&
     prefs.robotFloatingEnabled &&
@@ -176,6 +187,45 @@ export function TerminalShell({ statusData, backendError, children }: TerminalSh
               cycles_completed: Number(d.cycles_completed ?? 0),
               hunter_state: d.hunter_state ? String(d.hunter_state) : undefined,
             });
+          }
+        })
+        .catch(() => {});
+      fetch(`${getApiBaseUrl()}/api/v1/shadow-live/status`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (active && d?.worker_latest_heartbeat) {
+            setLiveTelemetry((prev) => ({
+              ...prev,
+              hbCycle: Number(d.worker_latest_heartbeat.cycle_number ?? 0),
+              hbId: Number(d.worker_latest_heartbeat.heartbeat_id ?? 0),
+            }));
+          }
+        })
+        .catch(() => {});
+      fetch(`${getApiBaseUrl()}/api/v1/shadow-live/ws-status`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (active && d?.latest) {
+            setLiveTelemetry((prev) => ({
+              ...prev,
+              wsPersisted: Number(d.latest.persisted_events ?? d.latest.events_persisted ?? 0),
+              wsRaw: Number(d.latest.raw_events ?? d.latest.events_received ?? 0),
+              wsReconnects: Number(d.latest.reconnect_count ?? 0),
+            }));
+          }
+        })
+        .catch(() => {});
+      fetch(`${getApiBaseUrl()}/api/v1/shadow-live/l2-depth`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (active && d) {
+            const syms = Array.isArray(d.symbols) ? d.symbols : [];
+            setLiveTelemetry((prev) => ({
+              ...prev,
+              l2Rows: Number(d.total_rows ?? 0),
+              l2Symbols: syms.length,
+              l2Gaps: syms.reduce((acc: number, s: { total_gaps?: number }) => acc + Number(s.total_gaps ?? 0), 0),
+            }));
           }
         })
         .catch(() => {});
@@ -449,14 +499,33 @@ export function TerminalShell({ statusData, backendError, children }: TerminalSh
         <aside
           className={`${
             mobileNavOpen ? "block" : "hidden"
-          } w-full border-b border-slate-800/80 bg-[#0a0f19] p-3 md:block md:w-60 md:shrink-0 md:border-b-0 md:border-r`}
+          } w-full border-b border-[var(--border-subtle)] bg-[#080d17] p-3 md:block md:shrink-0 md:border-b-0 md:border-r transition-all duration-150 ${
+            sidebarCollapsed ? "md:w-16" : "md:w-60"
+          }`}
         >
+          <div className="mb-3 hidden items-center justify-between md:flex">
+            {!sidebarCollapsed && (
+              <span className="font-mono text-[10px] font-semibold uppercase tracking-widest text-[#00d9ff]/80">
+                Navigation
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed((v) => !v)}
+              title={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
+              className="rounded border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[10px] text-[var(--text-secondary)] hover:border-[#00d9ff]/40 hover:text-[#00d9ff]"
+            >
+              {sidebarCollapsed ? "»" : "«"}
+            </button>
+          </div>
           <nav className="space-y-4">
             {NAV_GROUPS.map((group) => (
               <div key={group.label}>
-                <p className="mb-1.5 px-2 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
-                  {group.label}
-                </p>
+                {!sidebarCollapsed && (
+                  <p className="mb-1.5 px-2 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                    {group.label}
+                  </p>
+                )}
                 <div className="space-y-0.5">
                   {group.items.map((item) => {
                     const Icon = item.icon;
@@ -467,8 +536,8 @@ export function TerminalShell({ statusData, backendError, children }: TerminalSh
                           key={item.title}
                           className="flex cursor-not-allowed items-center gap-2.5 rounded px-2.5 py-1.5 text-xs text-slate-600"
                         >
-                          <Icon className="h-3.5 w-3.5" />
-                          <span>{item.title}</span>
+                          <Icon className="h-3.5 w-3.5 shrink-0" />
+                          {!sidebarCollapsed && <span>{item.title}</span>}
                         </div>
                       );
                     }
@@ -476,14 +545,15 @@ export function TerminalShell({ statusData, backendError, children }: TerminalSh
                       <Link
                         key={item.href}
                         href={item.href}
+                        title={sidebarCollapsed ? item.title : undefined}
                         className={`flex items-center gap-2.5 rounded px-2.5 py-1.5 text-xs font-medium transition-colors ${
                           isCurrent
-                            ? "border border-cyan-500/30 bg-cyan-500/10 text-cyan-300"
-                            : "text-slate-300 hover:bg-slate-800/60 hover:text-slate-100"
+                            ? "border border-[#00d9ff]/40 bg-[#00d9ff]/10 text-[#00d9ff] shadow-[0_0_12px_-6px_rgba(0,217,255,0.6)]"
+                            : "text-[var(--text-secondary)] hover:bg-[#101827] hover:text-[var(--text-primary)]"
                         }`}
                       >
-                        <Icon className="h-3.5 w-3.5" />
-                        <span>{item.title}</span>
+                        <Icon className="h-3.5 w-3.5 shrink-0" />
+                        {!sidebarCollapsed && <span className="truncate">{item.title}</span>}
                       </Link>
                     );
                   })}
@@ -545,6 +615,43 @@ export function TerminalShell({ statusData, backendError, children }: TerminalSh
           )}
         </div>
       )}
+      {/* Live Institutional Bottom Status Bar */}
+      <footer
+        data-testid="terminal-bottom-status-bar"
+        className="sticky bottom-0 z-20 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border-subtle)] bg-[#070c16]/95 px-4 py-1.5 font-mono text-[10px] text-[var(--text-secondary)] backdrop-blur tabular-nums"
+      >
+        <div className="flex flex-wrap items-center gap-4">
+          <span>
+            API:{" "}
+            <strong className={backendError ? "text-[#ff5263]" : "text-[#00d68f]"}>
+              {backendError ? "OFFLINE" : statusData ? String(statusData.status).toUpperCase() : "CHECKING"}
+            </strong>
+          </span>
+          <span>
+            SHADOW HB:{" "}
+            <strong className="text-[#00d9ff]">
+              {liveTelemetry.hbCycle != null ? `C${liveTelemetry.hbCycle} / #${liveTelemetry.hbId}` : "--"}
+            </strong>
+          </span>
+          <span>
+            WS:{" "}
+            <strong className="text-[#eaf2ff]">
+              {liveTelemetry.wsRaw != null ? `${liveTelemetry.wsPersisted}/${liveTelemetry.wsRaw} (R${liveTelemetry.wsReconnects ?? 0})` : "--"}
+            </strong>
+          </span>
+          <span>
+            L2:{" "}
+            <strong className="text-[#8b5cf6]">
+              {liveTelemetry.l2Symbols != null ? `${liveTelemetry.l2Symbols} SYM • ${liveTelemetry.l2Rows} ROWS • ${liveTelemetry.l2Gaps ?? 0} GAPS` : "--"}
+            </strong>
+          </span>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="rounded border border-[#ffb547]/40 bg-[#ffb547]/10 px-1.5 py-0.5 text-[#ffb547]">
+            DATA_ONLY • SHADOW • WAIT
+          </span>
+        </div>
+      </footer>
     </div>
   );
 }

@@ -3,36 +3,41 @@
 @tailwind utilities;
 
 :root {
-  /* Obsidian Default Palette */
-  --bg-canvas: #080d18;
-  --bg-surface: #0d1523;
-  --bg-elevated: #111c2d;
-  --bg-table-header: #172438;
-  --bg-table-row-alt: rgba(17, 28, 45, 0.45);
-  --bg-table-hover: rgba(34, 211, 238, 0.08);
-  --border-subtle: #1e293b;
-  --border-strong: #2d3e57;
-  --text-primary: #f1f5f9;
-  --text-secondary: #b0bdd0;
-  --text-muted: #8191a8;
+  /* Institutional Futuristic Trading Terminal Palette */
+  --bg-canvas: #060910;
+  --bg-surface: #0b111c;
+  --bg-elevated: #101827;
+  --bg-table-header: #131e31;
+  --bg-table-row-alt: rgba(16, 24, 39, 0.48);
+  --bg-table-hover: rgba(0, 217, 255, 0.08);
+  --border-subtle: #202d40;
+  --border-strong: #2d405b;
+  --text-primary: #eaf2ff;
+  --text-secondary: #8c9bb0;
+  --text-muted: #6c7f99;
 
   /* Semantic Trading Terminal Tokens */
-  --color-profit: #22c55e;
-  --color-profit-strong: #4ade80;
-  --color-loss: #ef4444;
-  --color-loss-strong: #f87171;
-  --color-buy: #22c55e;
-  --color-sell: #ef4444;
-  --color-risk: #f59e0b;
-  --color-warning: #fbbf24;
-  --color-info: #22d3ee;
-  --color-important: #60a5fa;
-  --color-purple: #a78bfa;
-  --color-bid: #22d3ee;
-  --color-ask: #60a5fa;
-  --color-neutral: #f1f5f9;
-  --color-muted: #94a3b8;
-  --color-disabled: #64748b;
+  --color-profit: #00d68f;
+  --color-profit-strong: #20e8a5;
+  --color-loss: #ff5263;
+  --color-loss-strong: #ff707e;
+  --color-buy: #00d68f;
+  --color-sell: #ff5263;
+  --color-risk: #ffb547;
+  --color-warning: #ffb547;
+  --color-info: #00d9ff;
+  --color-important: #3478f6;
+  --color-purple: #8b5cf6;
+  --color-bid: #00d9ff;
+  --color-ask: #3478f6;
+  --color-neutral: #eaf2ff;
+  --color-muted: #8c9bb0;
+  --color-disabled: #54657d;
+
+  /* Elevation & Accent Tokens */
+  --accent-glow-cyan: 0 0 18px -6px rgba(0, 217, 255, 0.45);
+  --accent-glow-violet: 0 0 18px -6px rgba(139, 92, 246, 0.42);
+  --panel-shadow: 0 8px 28px -12px rgba(2, 6, 18, 0.78);
 }
 
 [data-theme="midnight"] {
@@ -137,11 +142,12 @@ body {
 
 .terminal-holo-grid {
   background-image:
-    radial-gradient(circle at 18% 12%, rgba(34, 211, 238, 0.06), transparent 36%),
-    radial-gradient(circle at 82% 8%, rgba(167, 139, 250, 0.05), transparent 34%),
-    linear-gradient(to right, rgba(30, 41, 59, 0.16) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(30, 41, 59, 0.16) 1px, transparent 1px);
-  background-size: auto, auto, 44px 44px, 44px 44px;
+    radial-gradient(circle at 14% 8%, rgba(0, 217, 255, 0.07), transparent 34%),
+    radial-gradient(circle at 86% 6%, rgba(139, 92, 246, 0.065), transparent 32%),
+    radial-gradient(circle at 50% 100%, rgba(52, 120, 246, 0.045), transparent 40%),
+    linear-gradient(to right, rgba(32, 45, 64, 0.22) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(32, 45, 64, 0.22) 1px, transparent 1px);
+  background-size: auto, auto, auto, 42px 42px, 42px 42px;
 }
 
 /* Global Semantic Utility Classes */
