@@ -22,6 +22,7 @@ from app.api.market_routes import router as market_router
 from app.api.news_calendar_routes import router as news_calendar_router
 from app.api.opportunity_routes import router as opportunity_router
 from app.api.optimizer_routes import router as optimizer_router
+from app.api.microstructure_routes import router as microstructure_router
 from app.api.order_flow_routes import router as order_flow_router
 from app.api.paper_routes import router as paper_router
 from app.api.platform_routes import router as platform_router
@@ -258,6 +259,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(analysis_router)
     app.include_router(smc_router)
     app.include_router(order_flow_router)
+    app.include_router(microstructure_router, prefix="/api/v1")
     app.include_router(news_calendar_router)
     app.include_router(ai_router)
     app.include_router(strategy_router)
