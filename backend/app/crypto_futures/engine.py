@@ -116,9 +116,24 @@ class CryptoFuturesEngine:
 
     async def _background_loop(self) -> None:
         # Short boot stagger so FastAPI + M02 finish starting cleanly
+        from app.crypto_futures.stage_a_screener import run_stage_a_sweep
+
         try:
             await asyncio.sleep(20.0)
             while self._running:
+                try:
+                    stage_a_res = await asyncio.to_thread(run_stage_a_sweep, persist=True)
+                    logger.info(
+                        "Stage A sweep ok={} screened={} fresh60s={} elapsed={}ms",
+                        stage_a_res.get("ok"),
+                        stage_a_res.get("screened_count"),
+                        stage_a_res.get("fresh_quote_count_60s"),
+                        stage_a_res.get("elapsed_ms"),
+                    )
+                except asyncio.CancelledError:
+                    break
+                except Exception as exc:
+                    logger.warning("Stage A sweep warning: {}", exc)
                 try:
                     await self.run_scan_cycle(max_symbols=20, timeframes=DEFAULT_SCAN_TFS)
                 except asyncio.CancelledError:

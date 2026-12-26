@@ -181,6 +181,38 @@ def get_shadow_l2_depth() -> dict:
     })
 
 
+@router.get("/stage-a")
+def get_shadow_stage_a_summary() -> dict:
+    """Read-only summary of continuous Stage A full-universe quotes (separate from Stage B)."""
+    cached = _cache_get("stage-a", ttl=3.0)
+    if cached is not None:
+        return cached
+    conn = _ro_conn()
+    try:
+        tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+        if "cf_stage_a_quotes" not in tables:
+            return _cache_set("stage-a", {"total_quotes": 0, "fresh_60s": 0, "stale_60s": 0, "liquid_ge_10m": 0, "updated_at_utc": None})
+        row = conn.execute(
+            "SELECT COUNT(*), "
+            "SUM(CASE WHEN ABS(recv_ts_ms - exchange_quote_ts_ms) <= 60000 THEN 1 ELSE 0 END), "
+            "SUM(CASE WHEN quote_volume_24h >= 10000000 THEN 1 ELSE 0 END), "
+            "MAX(updated_at_utc) FROM cf_stage_a_quotes"
+        ).fetchone()
+    finally:
+        conn.close()
+    total = int(row[0] or 0)
+    fresh = int(row[1] or 0)
+    return _cache_set("stage-a", {
+        "total_quotes": total,
+        "fresh_60s": fresh,
+        "stale_60s": total - fresh,
+        "fresh_pct": round((fresh / total) * 100.0, 2) if total > 0 else 0.0,
+        "liquid_ge_10m": int(row[2] or 0),
+        "updated_at_utc": row[3],
+        "note": "Quote freshness only; Stage B deep technical analysis timestamps are tracked separately.",
+    })
+
+
 @router.get("/research-envs")
 def get_research_envs() -> dict:
     """Live status of isolated CPython 3.11.17 quantitative research environments."""
