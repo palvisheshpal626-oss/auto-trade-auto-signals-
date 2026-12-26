@@ -56,3 +56,21 @@ def test_cost_inclusive_min_capital_increases_requirement() -> None:
         round_trip_cost_pct="0.001",  # 10 bps round-trip
     )
     assert r_with_cost["min_capital_after_costs_usdt"] > r_no_cost["min_capital_before_costs_usdt"]
+
+
+def test_section10_xlmusdt_exact_decimal_fixture() -> None:
+    """XLMUSDT price 0.1153, min_notional 5, step 1 -> min_qty 44, min_cap 10.1464 / 10.65372."""
+    r = calc_exact_min_capital_decimal(
+        price="0.1153",
+        min_notional_usdt="5",
+        quantity_step="1",
+        stop_distance_pct="0.02",
+        risk_pct="0.01",
+        round_trip_cost_pct="0.001",
+    )
+    assert r["minimum_valid_quantity"] == 44.0
+    assert abs(r["minimum_valid_notional_usdt"] - 5.0732) < 1e-6
+    assert abs(r["min_capital_before_costs_usdt"] - 10.1464) < 1e-6
+    assert abs(r["min_capital_after_costs_usdt"] - 10.65372) < 1e-6
+    assert r["feasible_25_usdt"] is True
+
