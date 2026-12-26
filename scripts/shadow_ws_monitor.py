@@ -38,6 +38,14 @@ WS_URL = (
     "ethusdt@aggTrade/btcusdt@aggTrade"
 )
 ARCHIVE_BATCH_SIZE = 2000
+DEFAULT_UNCERTAINTY_BUFFER_BPS = Decimal(os.environ.get("SHADOW_UNCERTAINTY_BUFFER_BPS", "2.0"))
+WS_PID_FILE = ROOT / "data" / "shadow_ws_monitor.pid"
+
+def _connect_db() -> sqlite3.Connection:
+    conn = sqlite3.connect(str(SQLITE_PATH), timeout=15.0)
+    conn.execute("PRAGMA busy_timeout=15000")
+    conn.execute("PRAGMA journal_mode=WAL")
+    return conn
 
 SYMBOL_SPECS: dict[str, dict[str, Decimal]] = {
     "ETHUSDT": {
@@ -468,7 +476,7 @@ async def run_ws(duration_sec: int, execute_paper: bool = True) -> dict[str, Any
     stats["eth_funding_rate"] = float(eth_pi["lastFundingRate"]) if "lastFundingRate" in eth_pi else None
     stats["btc_mark_price"] = float(btc_pi["markPrice"]) if "markPrice" in btc_pi else None
 
-    conn = sqlite3.connect(str(SQLITE_PATH))
+    conn = _connect_db()
     _ensure_tables(conn)
     conn.execute(
         """INSERT INTO shadow_ws_status
@@ -527,10 +535,35 @@ async def run_ws(duration_sec: int, execute_paper: bool = True) -> dict[str, Any
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--duration-sec", type=int, default=8)
+    p.add_argument("--continuous", action="store_true")
+    p.add_argument("--max-runtime-sec", type=int, default=0, help="0 = run indefinitely in --continuous mode")
+    p.add_argument("--cycle-sec", type=int, default=15)
     p.add_argument("--no-paper-exec", action="store_true")
     args = p.parse_args()
-    res = asyncio.run(run_ws(args.duration_sec, execute_paper=not args.no_paper_exec))
-    print(json.dumps(res, indent=2))
+    if not args.continuous:
+        res = asyncio.run(run_ws(args.duration_sec, execute_paper=not args.no_paper_exec))
+        print(json.dumps(res, indent=2))
+        return
+
+    WS_PID_FILE.write_text(str(os.getpid()), encoding="utf-8")
+    t_start = time.monotonic()
+    backoff = 2
+    cycle = 0
+    try:
+        while True:
+            if args.max_runtime_sec > 0 and (time.monotonic() - t_start) >= args.max_runtime_sec:
+                break
+            cycle += 1
+            try:
+                res = asyncio.run(run_ws(args.cycle_sec, execute_paper=not args.no_paper_exec))
+                backoff = 2
+                print(json.dumps({"cycle": cycle, "raw_events": res["raw_events"], "persisted_events": res["persisted_events"], "trade_events": res["trade_events"], "eth_bid": res.get("eth_best_bid")}), flush=True)
+            except Exception as exc:
+                print(json.dumps({"cycle": cycle, "error": str(exc), "retry_in_sec": backoff}), flush=True)
+                time.sleep(backoff)
+                backoff = min(backoff * 2, 60)
+    finally:
+        WS_PID_FILE.unlink(missing_ok=True)
 
 
 if __name__ == "__main__":
