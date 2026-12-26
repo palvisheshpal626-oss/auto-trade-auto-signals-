@@ -43,6 +43,7 @@ const NAV_GROUPS = [
       { href: "/fund-manager", title: "AI Fund Manager", icon: Brain, active: true },
       { href: "/trading", title: "Trading Workspace (MT5)", icon: CandlestickChart, active: true },
       { href: "/opportunities", title: "Best Trade Opportunity", icon: Activity, active: true },
+      { href: "/active-trades", title: "My Active Trades & Monitors", icon: Bell, active: true },
       { href: "/crypto-futures", title: "Crypto Futures Intelligence", icon: Activity, active: true },
       { href: "/scanner", title: "Market Scanner (M02)", icon: BarChart3, active: true },
       { href: "/market", title: "Market Data (M01)", icon: BarChart3, active: true },
