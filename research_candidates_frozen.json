@@ -1,0 +1,47 @@
+{
+  "registry_version": "1.0.0",
+  "frozen_at_utc": "2026-12-26T16:35:00+00:00",
+  "source_commit": "0bc94c2",
+  "promotion_status": "EXPLORATORY_NOT_PROMOTED",
+  "safety_lock": {
+    "shadow_mode": true,
+    "live_trading_enabled": false,
+    "real_trading_authorized": false,
+    "auto_promotion_applied": false,
+    "adapter_capability": "DATA_ONLY",
+    "min_reward_risk": 1.80,
+    "execution_allowed": false
+  },
+  "candidates": [
+    {
+      "candidate_id": "CAND_A_XRP_H1_SHORT_TRAIL",
+      "sha256": "64c966c24ec325b3c6e623b04636adf9b9382a5a41ef499f05f2276bfb5a20b1",
+      "symbol": "XRPUSDT",
+      "timeframe": "H1",
+      "direction": "SHORT",
+      "strategy": "TRAIL_ARM3.0_DIST2.5_MIN24",
+      "full_1x_20bps": {"n": 45, "wr": 60.0, "pf": 1.538, "cum_pct": 25.34, "dd_pct": -9.84},
+      "oos_40pct_1x_20bps": {"n": 18, "wr": 66.67, "pf": 2.393, "cum_pct": 18.96, "dd_pct": -5.31},
+      "mc_10k_050pct_risk": {"median_ret_pct": 3.92, "prob_below_0_pct": 11.5, "prob_dd_ge_10pct": 0.0},
+      "classification": "HISTORICALLY_PROMISING_EXPLORATORY"
+    },
+    {
+      "candidate_id": "CAND_B_SOL_H1_SHORT_TRAIL",
+      "sha256": "d71553541c0d37795d78cd4a743c654dfc9ea0b6b5b7a37031e01e2ff88914d2",
+      "symbol": "SOLUSDT",
+      "timeframe": "H1",
+      "direction": "SHORT",
+      "strategy": "TRAIL_ARM3.0_DIST2.5_MIN24",
+      "full_1x_20bps": {"n": 35, "wr": 51.43, "pf": 1.053, "cum_pct": 0.82, "dd_pct": -18.89},
+      "oos_40pct_1x_20bps": {"n": 10, "wr": 70.0, "pf": 1.795, "cum_pct": 5.88, "dd_pct": -6.3},
+      "mc_10k_050pct_risk": {"median_ret_pct": -0.51, "prob_below_0_pct": 57.17, "prob_dd_ge_10pct": 0.01},
+      "classification": "WEAK_FULL_SAMPLE_NOT_PROMOTED"
+    }
+  ],
+  "portfolio_correlation": {
+    "aligned_h1_bars": 15008,
+    "h1_return_correlation": 0.801,
+    "xrp_overlapping_sol_trades": 15,
+    "overlap_pct_of_xrp": 33.33
+  }
+}
