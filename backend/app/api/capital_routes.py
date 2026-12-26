@@ -156,20 +156,27 @@ def _evaluate_universe_rows(
     max_rows: int,
     now_ts: float,
     currency: str,
+    open_exposures: list | None = None,
+    corr_matrix: dict[tuple[str, str], float] | None = None,
 ) -> dict:
-    """Pure deterministic universe evaluation — separates fresh/stale & derives qualification dynamically."""
+    """Pure deterministic universe evaluation with dynamic costs, net R:R >= 1.80 & correlation guard."""
     from decimal import Decimal, ROUND_DOWN
+    from app.crypto_futures.correlation_guard import evaluate_correlated_exposure
+    from app.crypto_futures.dynamic_cost_engine import TradeCostInput, evaluate_dynamic_trade_costs
 
     t0 = datetime.now(UTC)
     risk_budget = bal * risk_pct
     sl_pct = Decimal("0.02")
-    tp_pct = Decimal("0.044")  # 1:2.20 nominal
-    rt_cost_pct = Decimal("0.0020")  # conservative 20 bps round-trip cost buffer
+    tp_pct = Decimal("0.044")  # 1:2.20 nominal before costs
+    open_exp = list(open_exposures or [])
+    cmat = dict(corr_matrix or {})
 
     feasible_count = 0
     fresh_count = 0
     fresh_feasible_count = 0
     qualified_count = 0
+    net_rr_rejected_count = 0
+    corr_blocked_count = 0
     evaluated: list[dict] = []
 
     for r in rows:
@@ -188,8 +195,35 @@ def _evaluate_universe_rows(
         if is_fresh:
             fresh_count += 1
 
+        q_sig = qualified_signal_by_symbol.get(sym)
+        raw_dir = str((q_sig or {}).get("direction") or r.get("top_direction") or "LONG").upper()
+        eval_dir = raw_dir if raw_dir in ("LONG", "SHORT") else "LONG"
+        sl_price = (px * (Decimal("1") - sl_pct)) if eval_dir == "LONG" else (px * (Decimal("1") + sl_pct))
+        tp_price = (px * (Decimal("1") + tp_pct)) if eval_dir == "LONG" else (px * (Decimal("1") - tp_pct))
+        spread_bps = Decimal(str(r["spread_bps"])) if r.get("spread_bps") is not None else Decimal("2.0")
+        funding_bps = Decimal(str(r["funding_rate_bps"])) if r.get("funding_rate_bps") is not None else Decimal("1.0")
+        if spread_bps < 0:
+            spread_bps = Decimal("0")
+
+        dyn_cost = evaluate_dynamic_trade_costs(
+            TradeCostInput(
+                direction=eval_dir,
+                entry_price=px,
+                stop_loss=sl_price,
+                take_profit=tp_price,
+                spread_bps=spread_bps,
+                funding_bps_per_8h=funding_bps,
+                expected_hold_hours=Decimal("24.0"),
+                entry_is_limit=False,
+                validated_win_prob=None,
+            )
+        )
+        net_rr_ok = bool(dyn_cost["passes_min_net_rr_1_80"])
+        sl_total_cost_pct = Decimal(str(dyn_cost["sl_total_cost_bps"])) / Decimal("10000")
+        tp_total_cost_pct = Decimal(str(dyn_cost["tp_total_cost_bps"])) / Decimal("10000")
+
         min_notional = Decimal(_infer_min_notional(sym))
-        loss_per_unit = px * (sl_pct + rt_cost_pct)
+        loss_per_unit = px * (sl_pct + sl_total_cost_pct)
         raw_qty = risk_budget / loss_per_unit if loss_per_unit > 0 else Decimal("0")
         notional = raw_qty * px
         margin = notional / Decimal(str(max_lev))
@@ -199,32 +233,52 @@ def _evaluate_universe_rows(
         if is_fresh and size_ok:
             fresh_feasible_count += 1
 
-        q_sig = qualified_signal_by_symbol.get(sym)
-        is_qualified = bool(is_fresh and size_ok and q_sig is not None)
+        corr_eval = evaluate_correlated_exposure(
+            candidate_symbol=sym,
+            candidate_direction=eval_dir,
+            candidate_risk_pct=float(risk_pct * Decimal("100")),
+            open_positions=open_exp,
+            corr_matrix=cmat,
+        )
+        corr_ok = bool(corr_eval["allowed"])
+
+        is_qualified = bool(is_fresh and size_ok and q_sig is not None and net_rr_ok and corr_ok)
+        if q_sig is not None and not net_rr_ok:
+            net_rr_rejected_count += 1
+        if q_sig is not None and not corr_ok:
+            corr_blocked_count += 1
+
         if is_qualified:
             qualified_count += 1
             q_dir = str(q_sig.get("direction") or "").upper()
             final_dec = "BUY" if q_dir == "LONG" else "SELL" if q_dir == "SHORT" else "WAIT"
-            reason = f"Passed dynamic qualification ({q_sig.get('strategy_id')})."
+            reason = f"Passed dynamic qualification ({q_sig.get('strategy_id')}, net R:R={dyn_cost['net_rr']})."
         elif not is_fresh:
             final_dec = "WAIT"
             reason = f"Stale analysis ({round(age_sec, 0) if age_sec is not None else '?'}s old > 360s limit)."
         elif not size_ok:
             final_dec = "WAIT"
             reason = f"Below min notional ({min_notional} USDT) at {risk_pct_display}% risk."
+        elif q_sig is not None and not net_rr_ok:
+            final_dec = "WAIT"
+            reason = f"Dynamic net R:R {dyn_cost['net_rr']} below 1.80 minimum after costs."
+        elif q_sig is not None and not corr_ok:
+            final_dec = "WAIT"
+            reason = f"Blocked by portfolio correlation guard ({', '.join(corr_eval['rejection_reasons'])})."
         else:
             final_dec = "WAIT"
             reason = "Strategy validation & probability calibration pending (LEVEL 2 SHADOW)."
 
         if len(evaluated) < max(1, min(100, int(max_rows))):
             est_loss = (raw_qty * loss_per_unit).quantize(Decimal("0.0001"), rounding=ROUND_DOWN) if size_ok else Decimal("0")
-            est_profit = (raw_qty * px * (tp_pct - rt_cost_pct)).quantize(Decimal("0.0001"), rounding=ROUND_DOWN) if size_ok else Decimal("0")
+            est_profit = (raw_qty * px * (tp_pct - tp_total_cost_pct)).quantize(Decimal("0.0001"), rounding=ROUND_DOWN) if size_ok else Decimal("0")
             evaluated.append({
                 "symbol": sym,
                 "mark_price": float(px),
                 "liquidity_tier": r.get("liquidity_tier"),
                 "liquidity_score": round(float(r.get("liquidity_score") or 0.0), 2),
                 "spread_bps": round(float(r["spread_bps"]), 3) if r.get("spread_bps") is not None else None,
+                "funding_rate_bps": round(float(funding_bps), 3),
                 "market_regime": r.get("market_regime"),
                 "mtf_alignment": r.get("mtf_alignment"),
                 "top_direction": r.get("top_direction"),
@@ -238,6 +292,14 @@ def _evaluate_universe_rows(
                 "est_loss_at_sl": str(est_loss),
                 "est_profit_at_tp": str(est_profit),
                 "min_notional": str(min_notional),
+                "net_rr": dyn_cost["net_rr"],
+                "tp_total_cost_bps": dyn_cost["tp_total_cost_bps"],
+                "sl_total_cost_bps": dyn_cost["sl_total_cost_bps"],
+                "breakeven_win_prob": dyn_cost["breakeven_win_prob"],
+                "expected_net_value_r": dyn_cost["expected_net_value_r"],
+                "expected_value_status": dyn_cost["expected_value_status"],
+                "correlation_allowed": corr_ok,
+                "correlation_reasons": corr_eval["rejection_reasons"],
                 "final_decision": final_dec,
                 "reason": reason,
             })
@@ -257,12 +319,17 @@ def _evaluate_universe_rows(
         "risk_per_trade_pct": str(risk_pct_display),
         "risk_budget_usdt": str(risk_budget.quantize(Decimal("0.0001"), rounding=ROUND_DOWN)),
         "max_leverage": max_lev,
+        "cost_model": "DYNAMIC_TRADE_COST_ENGINE_V1",
+        "correlation_guard": "SIGNED_EXPOSURE_GUARD_V2",
+        "open_shadow_positions_checked": len(open_exp),
         "universe_analyzed": len(rows),
         "fresh_count": fresh_count,
         "stale_count": len(rows) - fresh_count,
         "capital_feasible_count": feasible_count,
         "fresh_capital_feasible_count": fresh_feasible_count,
         "economically_qualified_count": qualified_count,
+        "net_rr_rejected_count": net_rr_rejected_count,
+        "correlation_blocked_count": corr_blocked_count,
         "final_decision": top_dec,
         "reason": top_reason,
         "elapsed_ms": elapsed_ms,
@@ -274,31 +341,53 @@ def _evaluate_universe_rows(
 
 @router.post("/analyze-universe")
 def post_analyze_universe(payload: UniverseCapitalRequest, request: Request):
-    """Evaluate user's balance against ALL analyzed crypto futures symbols in cf_symbol_analyses."""
+    """Evaluate user's balance against ALL analyzed crypto futures symbols using dynamic costs & correlation guard."""
     import sqlite3
     from decimal import Decimal
     from pathlib import Path
+    from app.crypto_futures.correlation_guard import OpenExposure
 
     now = datetime.now(UTC)
     db_path = Path(__file__).resolve().parents[3] / "data" / "sqlite" / "trading_system.db"
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True, timeout=5.0)
     conn.execute("PRAGMA busy_timeout=5000")
     conn.row_factory = sqlite3.Row
+    open_exposures: list[OpenExposure] = []
     try:
         rows = [dict(r) for r in conn.execute(
-            "SELECT symbol, mark_price, bid, ask, spread_bps, liquidity_tier, liquidity_score, "
-            "quote_volume_24h, market_regime, mtf_alignment, top_direction, top_rank_score, "
-            "analyzed_at_utc, data_state FROM cf_symbol_analyses "
-            "WHERE mark_price > 0 ORDER BY COALESCE(liquidity_score, 0) DESC"
+            "SELECT a.symbol, a.mark_price, a.bid, a.ask, "
+            "COALESCE(s.spread_bps, a.spread_bps) AS spread_bps, "
+            "COALESCE(s.funding_rate_bps, a.funding_rate_bps) AS funding_rate_bps, "
+            "a.liquidity_tier, a.liquidity_score, a.quote_volume_24h, "
+            "a.market_regime, a.mtf_alignment, a.top_direction, a.top_rank_score, "
+            "a.analyzed_at_utc, a.data_state "
+            "FROM cf_symbol_analyses a "
+            "LEFT JOIN cf_stage_a_quotes s ON s.symbol = a.symbol "
+            "WHERE a.mark_price > 0 ORDER BY COALESCE(a.liquidity_score, 0) DESC"
         ).fetchall()]
         q_rows = conn.execute(
             "SELECT instrument, direction, strategy_id, signal_id FROM cf_signals "
             "WHERE execution_eligible = 1 AND lifecycle_state = 'ACTIVE' "
             "AND direction IN ('LONG', 'SHORT')"
         ).fetchall()
+        try:
+            pos_rows = conn.execute(
+                "SELECT symbol, direction FROM shadow_paper_positions "
+                "WHERE state IN ('POSITION_OPEN', 'OPEN')"
+            ).fetchall()
+            open_exposures = [
+                OpenExposure(symbol=str(p["symbol"]), direction=str(p["direction"]), risk_pct=0.50)
+                for p in pos_rows
+            ]
+        except Exception:
+            open_exposures = []
     finally:
         conn.close()
 
+    # Known empirical cross-pair correlations (updated from DuckDB research ledger)
+    corr_matrix = {
+        ("XRPUSDT", "SOLUSDT"): 0.8010,
+    }
     qualified_by_sym = {str(q["instrument"]): dict(q) for q in q_rows}
     return _evaluate_universe_rows(
         rows,
@@ -310,6 +399,8 @@ def post_analyze_universe(payload: UniverseCapitalRequest, request: Request):
         max_rows=int(payload.max_rows),
         now_ts=now.timestamp(),
         currency=payload.currency,
+        open_exposures=open_exposures,
+        corr_matrix=corr_matrix,
     )
 
 
