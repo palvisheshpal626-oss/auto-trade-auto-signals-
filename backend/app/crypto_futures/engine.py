@@ -110,7 +110,7 @@ class CryptoFuturesEngine:
         self._running = False
         self.last_cycle: dict[str, Any] | None = None
         self.shadow_mode: bool = True  # Always start in research/shadow mode (§19)
-        self.scan_interval_sec: float = 180.0
+        self.scan_interval_sec: float = 90.0
         self.store.ensure_schema()
         self.coverage.ensure_schema()
         self.research_store.ensure_schema()
@@ -461,9 +461,9 @@ class CryptoFuturesEngine:
                         used_weight_1m=used_w,
                     )
                     target_syms = list(sched_info.get("symbols") or [])
-                    # Reserve up to half the Stage B batch for missing/oldest liquid (>= $10M) contracts
-                    # so all 121 liquid perpetuals refresh continuously within the 6-hour target.
-                    liq_slots = min(10, max(1, max_symbols // 2))
+                    # Reserve up to 80% of the Stage B batch for missing/oldest liquid (>= $10M) contracts
+                    # while keeping >=20% rotation slots so remaining eligible markets never starve.
+                    liq_slots = min(16, max(1, (max_symbols * 4) // 5))
                     liq_picks = select_liquid_stage_b_priority(
                         self.services.sqlite.db_path,
                         set(self.data.universe.keys()),
