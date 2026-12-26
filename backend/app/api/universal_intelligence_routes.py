@@ -29,3 +29,28 @@ def get_universal_signals(symbols: str | None = Query(default=None, description=
 def get_universal_signal(symbol: str):
     """Return the single authoritative decision & checklist for one instrument."""
     return resolve_single_authoritative_signal(symbol)
+
+
+@router.get("/ready-opportunities")
+def get_ready_opportunities():
+    """Return qualification-first top opportunities (max 5) & 120s foreground wait state."""
+    from app.crypto_futures.instant_opportunity_search import GLOBAL_SEARCH_ENGINE
+
+    return GLOBAL_SEARCH_ENGINE.evaluate()
+
+
+@router.post("/ready-opportunities/skip")
+def post_skip_opportunity():
+    """Immediately skip the current foreground candidate ('Find Another Opportunity')."""
+    from app.crypto_futures.instant_opportunity_search import GLOBAL_SEARCH_ENGINE
+
+    GLOBAL_SEARCH_ENGINE.skip_current()
+    return GLOBAL_SEARCH_ENGINE.evaluate()
+
+
+@router.post("/ready-opportunities/pin")
+def post_pin_opportunity(symbol: str | None = Query(default=None)):
+    """Manually pin/unpin a chart so auto-switching never moves away from it."""
+    from app.crypto_futures.instant_opportunity_search import GLOBAL_SEARCH_ENGINE
+
+    return GLOBAL_SEARCH_ENGINE.pin(symbol)

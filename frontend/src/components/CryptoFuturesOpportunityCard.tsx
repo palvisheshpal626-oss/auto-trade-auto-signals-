@@ -615,7 +615,7 @@ function MonitorAndTradeActions({
             : "cursor-not-allowed border-[#293a55] bg-[#19263d]/50 text-[#64748b]"
         }`}
       >
-        {isQualified ? "TRADE NOW" : "TRADE NOW (WAIT)"}
+        {isQualified ? (direction.toUpperCase() === "SHORT" || direction.toUpperCase() === "SELL" ? "TRADE NOW — SELL" : "TRADE NOW — BUY") : "SEARCHING FOR READY TRADE"}
       </button>
       {statusText ? (
         <Link href="/active-trades" className="text-[11px] font-medium text-[#00e5ff] underline-offset-2 hover:underline">
