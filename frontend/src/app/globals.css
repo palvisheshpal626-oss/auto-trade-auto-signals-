@@ -3,41 +3,42 @@
 @tailwind utilities;
 
 :root {
-  /* Institutional Futuristic Trading Terminal Palette */
-  --bg-canvas: #060910;
-  --bg-surface: #0b111c;
-  --bg-elevated: #101827;
-  --bg-table-header: #131e31;
-  --bg-table-row-alt: rgba(16, 24, 39, 0.48);
-  --bg-table-hover: rgba(0, 217, 255, 0.08);
-  --border-subtle: #202d40;
-  --border-strong: #2d405b;
-  --text-primary: #eaf2ff;
-  --text-secondary: #8c9bb0;
-  --text-muted: #6c7f99;
+  /* UI v2.0 — Electric Cyan / Blue / Violet Institutional Command Center */
+  --bg-canvas: #080c16;
+  --bg-surface: #0e1525;
+  --bg-card: #141e32;
+  --bg-elevated: #19263d;
+  --bg-table-header: #162238;
+  --bg-table-row-alt: rgba(20, 30, 50, 0.58);
+  --bg-table-hover: rgba(0, 229, 255, 0.11);
+  --border-subtle: #293a55;
+  --border-strong: #365078;
+  --text-primary: #f1f5ff;
+  --text-secondary: #94a3b8;
+  --text-muted: #788ba6;
 
   /* Semantic Trading Terminal Tokens */
-  --color-profit: #00d68f;
-  --color-profit-strong: #20e8a5;
-  --color-loss: #ff5263;
-  --color-loss-strong: #ff707e;
-  --color-buy: #00d68f;
-  --color-sell: #ff5263;
-  --color-risk: #ffb547;
-  --color-warning: #ffb547;
-  --color-info: #00d9ff;
-  --color-important: #3478f6;
-  --color-purple: #8b5cf6;
-  --color-bid: #00d9ff;
-  --color-ask: #3478f6;
-  --color-neutral: #eaf2ff;
-  --color-muted: #8c9bb0;
-  --color-disabled: #54657d;
+  --color-profit: #00e5a0;
+  --color-profit-strong: #26f2b6;
+  --color-loss: #ff476f;
+  --color-loss-strong: #ff6b8b;
+  --color-buy: #00e5a0;
+  --color-sell: #ff476f;
+  --color-risk: #ffb020;
+  --color-warning: #ffb020;
+  --color-info: #00e5ff;
+  --color-important: #3b82f6;
+  --color-purple: #a855f7;
+  --color-bid: #00e5ff;
+  --color-ask: #3b82f6;
+  --color-neutral: #f1f5ff;
+  --color-muted: #94a3b8;
+  --color-disabled: #5c6f8a;
 
   /* Elevation & Accent Tokens */
-  --accent-glow-cyan: 0 0 18px -6px rgba(0, 217, 255, 0.45);
-  --accent-glow-violet: 0 0 18px -6px rgba(139, 92, 246, 0.42);
-  --panel-shadow: 0 8px 28px -12px rgba(2, 6, 18, 0.78);
+  --accent-glow-cyan: 0 0 22px -6px rgba(0, 229, 255, 0.52);
+  --accent-glow-violet: 0 0 22px -6px rgba(168, 85, 247, 0.45);
+  --panel-shadow: 0 12px 32px -12px rgba(2, 6, 18, 0.85);
 }
 
 [data-theme="midnight"] {
@@ -106,8 +107,36 @@ html,
 body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
+  font-family: "Inter", "Manrope", "Segoe UI Variable", "Segoe UI", system-ui, -apple-system, sans-serif;
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
+}
+
+/* Global UI v2.0 override: transform legacy hardcoded slate/hex surfaces across ALL 24+ routes */
+.bg-\[\#070b12\],
+.bg-\[\#090d16\],
+.bg-\[\#0a0f19\],
+.bg-slate-950 {
+  background-color: var(--bg-canvas) !important;
+}
+
+.bg-\[\#0b101b\],
+.bg-\[\#0d131f\],
+.bg-slate-900 {
+  background-color: var(--bg-card) !important;
+}
+
+.bg-slate-900\/80,
+.bg-slate-900\/70,
+.bg-slate-900\/60,
+.bg-slate-900\/50 {
+  background-color: rgba(20, 30, 50, 0.88) !important;
+}
+
+.border-slate-800,
+.border-slate-800\/80,
+.border-slate-700 {
+  border-color: var(--border-subtle) !important;
 }
 
 /* Ensure theme surfaces adapt cleanly across Obsidian, Midnight, and Slate */

@@ -260,31 +260,37 @@ export function TerminalShell({ statusData, backendError, children }: TerminalSh
 
   return (
     <div className={`flex min-h-screen flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)] ${prefs.holographicBgEnabled ? "terminal-holo-grid" : ""}`}>
-      {/* Persistent Top Status Bar */}
-      <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)]/95 px-4 py-2.5 backdrop-blur">
+      {/* Persistent Top Command Bar — UI v2.0 */}
+      <header className="sticky top-0 z-30 flex flex-wrap items-center justify-between gap-3 border-b border-[#00e5ff]/25 bg-gradient-to-r from-[#0e1525]/95 via-[#111b30]/95 to-[#0e1525]/95 px-4 py-3 shadow-[0_6px_24px_-12px_rgba(0,229,255,0.35)] backdrop-blur-md">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={() => setMobileNavOpen((prev) => !prev)}
-            className="rounded border border-slate-700 bg-slate-900 p-1.5 text-slate-300 md:hidden"
+            className="rounded-lg border border-[#293a55] bg-[#141e32] p-1.5 text-[#94a3b8] md:hidden"
             aria-label="Toggle navigation"
           >
             {mobileNavOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
-          <div className="flex h-8 w-8 items-center justify-center rounded border border-cyan-500/30 bg-cyan-500/10 font-mono text-xs font-bold text-cyan-300">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[#00e5ff]/50 bg-gradient-to-br from-[#00e5ff]/25 via-[#3b82f6]/25 to-[#a855f7]/30 text-xs font-extrabold tracking-tight text-[#f1f5ff] shadow-[0_0_18px_-4px_rgba(0,229,255,0.55)]">
             AI
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold tracking-tight text-slate-100">
+              <span className="bg-gradient-to-r from-[#f1f5ff] via-[#00e5ff] to-[#a855f7] bg-clip-text text-[15px] font-bold tracking-tight text-transparent">
                 AI Autonomous Trading Terminal
               </span>
-              <span className="rounded border border-slate-700 bg-slate-800/80 px-1.5 py-0.5 font-mono text-[10px] text-slate-300">
-                PHASE 15 • M01–M24
+              <span
+                data-testid="ui-revision-badge"
+                className="rounded-md border border-[#00e5ff]/45 bg-[#00e5ff]/15 px-2 py-0.5 text-[10px] font-bold tracking-wider text-[#00e5ff]"
+              >
+                UI v2.0
+              </span>
+              <span className="rounded-md border border-[#a855f7]/40 bg-[#a855f7]/15 px-1.5 py-0.5 text-[10px] font-semibold text-[#d8b4fe]">
+                M01–M24
               </span>
             </div>
-            <p className="font-mono text-[11px] text-slate-400">
-              LOCALHOST WORKSTATION • 127.0.0.1
+            <p className="text-[11px] font-medium text-[#94a3b8]">
+              Institutional Command Center • Electric Cyan Edition • 127.0.0.1
             </p>
           </div>
         </div>
@@ -546,10 +552,10 @@ export function TerminalShell({ statusData, backendError, children }: TerminalSh
                         key={item.href}
                         href={item.href}
                         title={sidebarCollapsed ? item.title : undefined}
-                        className={`flex items-center gap-2.5 rounded px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                        className={`flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-xs font-medium transition-all ${
                           isCurrent
-                            ? "border border-[#00d9ff]/40 bg-[#00d9ff]/10 text-[#00d9ff] shadow-[0_0_12px_-6px_rgba(0,217,255,0.6)]"
-                            : "text-[var(--text-secondary)] hover:bg-[#101827] hover:text-[var(--text-primary)]"
+                            ? "border-l-2 border-[#00e5ff] bg-gradient-to-r from-[#00e5ff]/20 via-[#3b82f6]/15 to-[#a855f7]/10 text-[#f1f5ff] shadow-[0_0_16px_-8px_rgba(0,229,255,0.65)]"
+                            : "text-[#94a3b8] hover:bg-[#19263d] hover:text-[#f1f5ff]"
                         }`}
                       >
                         <Icon className="h-3.5 w-3.5 shrink-0" />
