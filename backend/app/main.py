@@ -28,6 +28,7 @@ from app.api.phase55_routes import router as phase55_router
 from app.api.phase56_routes import router as phase56_router
 from app.api.phase58_routes import router as phase58_router
 from app.api.phase59_routes import router as phase59_router
+from app.api.phase60_routes import router as phase60_router
 from app.api.paper_routes import router as paper_router
 from app.api.platform_routes import router as platform_router
 from app.api.quant_research_routes import router as quant_research_router
@@ -268,6 +269,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(phase56_router, prefix="/api/v1")
     app.include_router(phase58_router, prefix="/api/v1")
     app.include_router(phase59_router, prefix="/api/v1")
+    app.include_router(phase60_router, prefix="/api/v1")
     app.include_router(news_calendar_router)
     app.include_router(ai_router)
     app.include_router(strategy_router)
