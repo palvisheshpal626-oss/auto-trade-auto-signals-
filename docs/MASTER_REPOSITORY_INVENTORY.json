@@ -1,0 +1,47 @@
+{
+  "generated_at_utc": "2026-12-26T05:46:24.730263+00:00",
+  "research_repositories_dir_exists": false,
+  "cloned_local_dirs": [],
+  "repositories": [
+    {
+      "name": "VectorBT",
+      "status": "LEVEL 3: FUNCTIONALLY_TESTED",
+      "mode": "PyPI package in backend/.venv"
+    },
+    {
+      "name": "backtesting.py",
+      "status": "LEVEL 3: FUNCTIONALLY_TESTED",
+      "mode": "PyPI package in backend/.venv"
+    },
+    {
+      "name": "PySR",
+      "status": "LEVEL 0: BLOCKED_RUNTIME_COMPATIBILITY",
+      "mode": "Python 3.13 / Julia toolchain not installed"
+    },
+    {
+      "name": "Qlib",
+      "status": "LEVEL 0: BLOCKED_COMPATIBILITY",
+      "mode": "Python 3.13 production runtime preserved"
+    },
+    {
+      "name": "RD-Agent",
+      "status": "LEVEL 0: BLOCKED_EXTERNAL_SERVICE",
+      "mode": "Requires external LLM API key"
+    },
+    {
+      "name": "FinceptTerminal",
+      "status": "LEVEL 0: BLOCKED_LICENSE",
+      "mode": "License review constraint"
+    },
+    {
+      "name": "NautilusTrader",
+      "status": "LEVEL 0: MISSING",
+      "mode": "Not installed in Python 3.13.17 venv"
+    },
+    {
+      "name": "HftBacktest",
+      "status": "LEVEL 0: MISSING",
+      "mode": "Not installed in Python 3.13.17 venv"
+    }
+  ]
+}
