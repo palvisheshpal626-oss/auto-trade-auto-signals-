@@ -1,0 +1,56 @@
+{
+  "campaign_id": "C08_XRP_PROB_TOP5",
+  "name": "XRPUSDT H1 SHORT Net-Positive Probability Top 5% Challenger",
+  "symbol": "XRPUSDT",
+  "timeframe": "H1",
+  "direction_mode": "SHORT_ONLY",
+  "model_family": "LogReg_NetPos_48H_Top5pct",
+  "dataset_fingerprint": "data/duckdb/research.duckdb:cf_candles:XRPUSDT:H1",
+  "features": [
+    "ret_4h",
+    "ret_12h",
+    "ret_24h",
+    "ret_72h",
+    "vol_24h",
+    "vol_72h",
+    "sma20_dist",
+    "sma50_dist",
+    "sma200_dist",
+    "rvol_20",
+    "range_pct"
+  ],
+  "split_protocol": "50%_train / 25%_val_threshold / 25%_eval_non_overlapping_48h (purge=48_bars)",
+  "threshold_selection": "95th percentile of validation partition (p_ca >= 0.5151)",
+  "entry_rule": "Next bar open when p_net_pos >= 0.5151 (non-overlapping 48h spacing)",
+  "exit_rule": "SL=3.0%, TP=6.0%, max_hold=48h close (conservative SL-first)",
+  "cost_model": "20 bps RT baseline; stress tested at 1x/1.5x/2x/3x",
+  "max_hold_hours": 48,
+  "historical_evidence_exploratory": {
+    "indep_n": 27,
+    "wr_1x_pct": 59.26,
+    "ci_95_1x": [
+      40.73,
+      75.49
+    ],
+    "pf_1x": 2.309,
+    "cum_1x_pct": 37.17,
+    "max_dd_1x_pct": -8.23,
+    "pf_2x": 2.01,
+    "pf_3x": 1.75,
+    "net_pos_auc": 0.6099,
+    "net_pos_bss_raw": 0.02113
+  },
+  "selection_bias_note": "Top 5% bucket was inspected on eval alongside Top 1%/10%/15%/20%. Treat historical metrics as EXPLORATORY ONLY; genuine promotion requires a NEW untouched prospective shadow holdout (n >= 100).",
+  "promotion_status": "EXPLORATORY_SHADOW_ONLY_NOT_PROMOTED",
+  "safety_lock": {
+    "shadow_mode": true,
+    "live_trading_enabled": false,
+    "real_trading_authorized": false,
+    "auto_promotion_applied": false,
+    "adapter_capability": "DATA_ONLY",
+    "min_reward_risk": 1.8,
+    "execution_allowed": false
+  },
+  "sha256": "b8c8999ae6e3837e67c7711c68307b91da0aa76e1ba0689e2eef343b90c8912b",
+  "frozen_at_utc": "2026-12-26T17:11:48.729055+00:00"
+}
