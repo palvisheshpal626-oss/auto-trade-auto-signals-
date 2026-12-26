@@ -1,0 +1,56 @@
+dependency_id,name,category,distribution,installed_version,official_repo,license,import_verified,status,blocking_reason,updated_at_utc
+dep-numpy,NumPy,data_math,numpy,2.5.5,https://github.com/numpy/numpy,BSD-3-Clause,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-pandas,Pandas,data_math,pandas,3.1.2,https://github.com/pandas-dev/pandas,BSD-3-Clause,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-scipy,SciPy,data_math,scipy,1.18.1,https://github.com/scipy/scipy,BSD-3-Clause,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-sklearn,Scikit-learn,ml,scikit-learn,1.10.0,https://github.com/scikit-learn/scikit-learn,BSD-3-Clause,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-lightgbm,LightGBM,ml,lightgbm,4.7.0,https://github.com/microsoft/LightGBM,MIT,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-xgboost,XGBoost,ml,xgboost,3.4.1,https://github.com/dmlc/xgboost,Apache-2.0,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-torch,PyTorch,deep_learning,torch,2.15.0+cpu,https://github.com/pytorch/pytorch,BSD-3-Clause,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-river,River,online_ml,river,0.27.0,https://github.com/online-ml/river,BSD-3-Clause,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-optuna,Optuna,optimization,optuna,5.1.0,https://github.com/optuna/optuna,MIT,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-mlflow,MLflow,tracking,mlflow,3.18.1,https://github.com/mlflow/mlflow,Apache-2.0,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-shap,SHAP,explainability,shap,0.54.1,https://github.com/shap/shap,MIT,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-statsmodels,Statsmodels,stats,statsmodels,0.15.0,https://github.com/statsmodels/statsmodels,BSD-3-Clause,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-duckdb,DuckDB,data_eng,duckdb,2.0.1,https://github.com/duckdb/duckdb,MIT,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-pyarrow,PyArrow,data_eng,pyarrow,26.0.1,https://github.com/apache/arrow,Apache-2.0,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-polars,Polars,data_eng,polars,2.2.0,https://github.com/pola-rs/polars,MIT,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-httpx,HTTPX,network,httpx,0.28.1,https://github.com/encode/httpx,BSD-3-Clause,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-websockets,websockets,network,websockets,15.0.1,https://github.com/python-websockets/websockets,BSD-3-Clause,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-psutil,psutil,monitoring,psutil,7.2.2,https://github.com/giampaolo/psutil,BSD-3-Clause,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-tenacity,Tenacity,reliability,tenacity,9.2.1,https://github.com/jd/tenacity,Apache-2.0,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-structlog,Structlog,monitoring,structlog,26.1.0,https://github.com/hynek/structlog,MIT/Apache-2.0,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-apscheduler,APScheduler,scheduling,APScheduler,3.11.3,https://github.com/agronholm/apscheduler,MIT,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-faster-whisper,faster-whisper,voice,faster-whisper,1.2.1,https://github.com/SYSTRAN/faster-whisper,MIT,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-openwakeword,openWakeWord,voice,openwakeword,0.6.0,https://github.com/dscripka/openWakeWord,Apache-2.0,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-piper,piper-tts,voice,piper-tts,1.9.2,https://github.com/rhasspy/piper,MIT,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-sounddevice,sounddevice,voice,sounddevice,0.5.6,https://github.com/spatialaudio/python-sounddevice,MIT,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-sentence-transformers,sentence-transformers,rag,sentence-transformers,6.3.0,https://github.com/UKPLab/sentence-transformers,Apache-2.0,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-langgraph,LangGraph,agents,langgraph,1.3.3,https://github.com/langchain-ai/langgraph,MIT,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-pydantic,Pydantic,api,pydantic,2.14.4,https://github.com/pydantic/pydantic,MIT,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-fastapi,FastAPI,api,fastapi,0.168.1,https://github.com/fastapi/fastapi,MIT,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-onnxruntime,ONNX Runtime,inference,onnxruntime,1.32.0,https://github.com/microsoft/onnxruntime,MIT,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-hmmlearn,hmmlearn,regime,hmmlearn,0.3.3,https://github.com/hmmlearn/hmmlearn,BSD-3-Clause,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-ruptures,Ruptures,regime,ruptures,1.1.10,https://github.com/deepcharles/ruptures,BSD-2-Clause,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-arch,ARCH,volatility,arch,9.0.0,https://github.com/bashtage/arch,NCSA,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-ta,ta,ta,ta,0.11.0,https://github.com/bukosabino/ta,MIT,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-ccxt,CCXT,market_data,ccxt,,https://github.com/ccxt/ccxt,MIT,False,BLOCKED_COMPATIBILITY,Not installed in Python 3.13 production venv; requires isolated env or wheel verification.,2026-12-26T05:12:24.676035+00:00
+dep-prometheus,prometheus-client,monitoring,prometheus-client,0.27.0,https://github.com/prometheus/client_python,Apache-2.0,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-catboost,CatBoost,ml,catboost,,https://github.com/catboost/catboost,Apache-2.0,False,BLOCKED_COMPATIBILITY,Not installed in Python 3.13 production venv; requires isolated env or wheel verification.,2026-12-26T05:12:24.676035+00:00
+dep-evidently,Evidently,drift,evidently,0.7.23,https://github.com/evidentlyai/evidently,Apache-2.0,False,INSTALLED,cannot import name 'infer_dtype_from_object' from 'pandas.core.dtypes.common' (E:\AI tool for tr\backend\.venv\Lib\site-,2026-12-26T05:12:24.676035+00:00
+dep-mapie,MAPIE,calibration,MAPIE,,https://github.com/scikit-learn-contrib/MAPIE,BSD-3-Clause,False,BLOCKED_COMPATIBILITY,Not installed in Python 3.13 production venv; requires isolated env or wheel verification.,2026-12-26T05:12:24.676035+00:00
+dep-lifelines,lifelines,survival,lifelines,,https://github.com/CamDavidsonPilon/lifelines,MIT,False,BLOCKED_COMPATIBILITY,Not installed in Python 3.13 production venv; requires isolated env or wheel verification.,2026-12-26T05:12:24.676035+00:00
+dep-quantstats,QuantStats,backtest,QuantStats,0.0.86,https://github.com/ranaroussi/quantstats,Apache-2.0,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-vectorbt,VectorBT,backtest,vectorbt,1.2.2,https://github.com/polakowo/vectorbt,Apache-2.0,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-backtesting,Backtesting.py,backtest,backtesting,0.6.6,https://github.com/kernc/backtesting.py,AGPL-3.0,True,IMPORT_VERIFIED,,2026-12-26T05:12:24.676035+00:00
+dep-pyportfolioopt,PyPortfolioOpt,portfolio,PyPortfolioOpt,,https://github.com/robertmartin8/PyPortfolioOpt,MIT,False,BLOCKED_COMPATIBILITY,Not installed in Python 3.13 production venv; requires isolated env or wheel verification.,2026-12-26T05:12:24.676035+00:00
+dep-riskfolio,Riskfolio-Lib,portfolio,Riskfolio-Lib,,https://github.com/dcajasn/Riskfolio-Lib,BSD-3-Clause,False,BLOCKED_COMPATIBILITY,Not installed in Python 3.13 production venv; requires isolated env or wheel verification.,2026-12-26T05:12:24.676035+00:00
+dep-qlib,Microsoft Qlib,quant_framework,pyqlib,,https://github.com/microsoft/qlib,MIT,False,BLOCKED_COMPATIBILITY,Requires isolated Python <=3.11 research env; production stays Python 3.13.,2026-12-26T05:12:24.676035+00:00
+dep-rdagent,Microsoft RD-Agent,quant_framework,rdagent,,https://github.com/microsoft/RD-Agent,MIT,False,BLOCKED_EXTERNAL_SERVICE,Requires external LLM API credentials and isolated research runtime.,2026-12-26T05:12:24.676035+00:00
+dep-fincept,Fincept Terminal,terminal,repository,,https://github.com/Fincept-Corporation/FinceptTerminal,AGPL-3.0/Review,False,BLOCKED_LICENSE,Standalone terminal repository with license review required; do not overwrite existing app.,2026-12-26T05:12:24.676035+00:00
+dep-nautilus,NautilusTrader,backtest,nautilus_trader,,https://github.com/nautechsystems/nautilus_trader,LGPL-3.0,False,BLOCKED_COMPATIBILITY,Compiled Rust/Cython wheels; requires isolated compatible Python env.,2026-12-26T05:12:24.676035+00:00
+dep-hftbacktest,HftBacktest,backtest,hftbacktest,,https://github.com/nkaz001/hftbacktest,MIT,False,BLOCKED_RESOURCE_LIMIT,Historical L2 order-book archives unavailable (HISTORICAL_DEPTH_UNAVAILABLE).,2026-12-26T05:12:24.676035+00:00
+dep-tsfresh,tsfresh,features,tsfresh,,https://github.com/blue-yonder/tsfresh,MIT,False,BLOCKED_COMPATIBILITY,Not installed in Python 3.13 production venv; requires isolated env or wheel verification.,2026-12-26T05:12:24.676035+00:00
+dep-deap,DEAP,factor_discovery,deap,,https://github.com/deap/deap,LGPL-3.0,False,BLOCKED_COMPATIBILITY,Not installed in Python 3.13 production venv; requires isolated env or wheel verification.,2026-12-26T05:12:24.676035+00:00
+dep-pysr,PySR,factor_discovery,pysr,,https://github.com/MilesCranmer/PySR,Apache-2.0,False,BLOCKED_RESOURCE_LIMIT,Requires Julia runtime installation; skipped to preserve disk & stability.,2026-12-26T05:12:24.676035+00:00
+dep-chronos,Chronos,foundation_model,chronos-forecasting,,https://github.com/amazon-science/chronos-forecasting,Apache-2.0,False,BLOCKED_RESOURCE_LIMIT,CPU-only host (cuda_available=False); large pretrained weights deferred.,2026-12-26T05:12:24.676035+00:00
+dep-timesfm,TimesFM,foundation_model,timesfm,,https://github.com/google-research/timesfm,Apache-2.0,False,BLOCKED_RESOURCE_LIMIT,CPU-only host (cuda_available=False); large pretrained weights deferred.,2026-12-26T05:12:24.676035+00:00
