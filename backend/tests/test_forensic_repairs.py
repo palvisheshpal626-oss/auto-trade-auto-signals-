@@ -39,3 +39,21 @@ def test_grid(e, a, t):
         sl, tp, far, rr = geometry(side, e, a, tick_size=t)
         assert sign*sl < sign*e < sign*tp < sign*far and rr >= 1.8
         assert geometry(side, e, a, tick_size=t, inverse=True) == (None,) * 4
+
+
+def test_settlements(monkeypatch):
+    import numpy as np
+    from app.crypto_futures import stage_b_strategy_validator as sim
+
+    assert sim._summarize([dict(gross_bps=-80, outcome="SL")])["max_drawdown_pct"] == -1
+    monkeypatch.setattr(sim, "_trigger", lambda *args: True)
+    px = np.full(100, 100.)
+    f = dict(atr=np.ones(100), time=np.arange(100)*3600000, tick=.01)
+
+    def run(n):
+        return sim._simulate_slice("TEST_LONG", 50, n, px, px, px, px, f)[0]
+
+    assert run(98)["outcome"] == "CENSORED"
+    assert run(99)["settlement_ms"] == 99*3600000
+    px[52] = 90
+    assert run(99)["gross_bps"] == -1000

@@ -107,33 +107,16 @@ def _ema_series(arr: np.ndarray, span: int) -> np.ndarray:
     return out
 
 
+def _trend_features_v2(h, l, c):
+    import talib
+    h, l, c = (np.ascontiguousarray(x, dtype=float) for x in (h, l, c))
+    return (talib.EMA(c, 20), talib.EMA(c, 50), talib.MACD(c)[2],
+            talib.RSI(c, 14), talib.ATR(h, l, c, 14), talib.ADX(h, l, c, 14))
+
+
 def _compute_indicators(o: np.ndarray, h: np.ndarray, l: np.ndarray, c: np.ndarray, v: np.ndarray) -> dict[str, Any]:
-    ema20_s = _ema_series(c, 20)
-    ema50_s = _ema_series(c, min(50, len(c)))
-    ema12_s = _ema_series(c, 12)
-    ema26_s = _ema_series(c, 26)
-    macd_s = ema12_s - ema26_s
-    sig_s = _ema_series(macd_s, 9)
-    macd_hist = float(macd_s[-1] - sig_s[-1])
-
-    diffs = np.diff(c[-15:])
-    gains = float(np.where(diffs > 0, diffs, 0.0).mean())
-    losses = float(np.where(diffs < 0, -diffs, 0.0).mean())
-    rsi14 = 100.0 - (100.0 / (1.0 + gains / max(1e-12, losses)))
-
-    tr = np.maximum(h[1:] - l[1:], np.maximum(np.abs(h[1:] - c[:-1]), np.abs(l[1:] - c[:-1])))
-    atr14 = float(np.mean(tr[-14:]))
-
-    # Simplified directional index ADX14 approximation
-    up = np.maximum(h[1:] - h[:-1], 0.0)
-    dn = np.maximum(l[:-1] - l[1:], 0.0)
-    plus_dm = np.where(up > dn, up, 0.0)
-    minus_dm = np.where(dn > up, dn, 0.0)
-    tr_sum = max(1e-12, float(np.sum(tr[-14:])))
-    pdi = 100.0 * float(np.sum(plus_dm[-14:])) / tr_sum
-    mdi = 100.0 * float(np.sum(minus_dm[-14:])) / tr_sum
-    adx14 = 100.0 * abs(pdi - mdi) / max(1e-12, pdi + mdi)
-
+    ema20_s, ema50_s, hist, rsi, atr, adx = _trend_features_v2(h, l, c)
+    macd_hist, rsi14, atr14, adx14 = hist[-1], rsi[-1], atr[-1], adx[-1]
     rvol20 = float(v[-1] / max(1e-12, float(np.mean(v[-21:-1])))) if len(v) >= 21 else 1.0
 
     # Bollinger Band position (0 = lower, 0.5 = mid, 1 = upper)
