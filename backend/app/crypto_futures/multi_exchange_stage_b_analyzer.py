@@ -223,32 +223,36 @@ def _evaluate_strategies(ind: dict[str, Any]) -> tuple[str, str, float, str]:
     return best[0], best[1], round(best[2], 2), "RESEARCH_ONLY_NOT_OOS_VALIDATED"
 
 
-def _compute_trade_geometry(direction: str, entry: float, atr14: float) -> tuple[float | None, float | None, float | None, float | None]:
-    """Compute cost-aware SL, TP1, TP2 enforcing net R:R >= 1.80 after 20 bps RT cost."""
-    if direction not in ("BUY", "SELL") or entry <= 0 or atr14 <= 0:
-        return None, None, None, None
-    # Stop distance >= max(1.5 * ATR, 0.8% of price) so 20bps cost doesn't dominate noise
-    stop_dist = max(1.5 * atr14, entry * 0.008)
-    cost_abs = entry * (DEFAULT_COST_BPS_RT / 10000.0)
-    # Gross reward needed so (reward - cost) / (risk + cost) >= MIN_NET_RR
-    min_reward_1 = MIN_NET_RR * (stop_dist + cost_abs) + cost_abs
-    reward_1 = max(2.2 * stop_dist, min_reward_1)
-    reward_2 = max(3.2 * stop_dist, reward_1 * 1.4)
-    net_rr = round((reward_1 - cost_abs) / max(1e-12, stop_dist + cost_abs), 3)
+def _compute_trade_geometry(direction, entry, atr14, *, tick_size=None,
+                            cost_bps=DEFAULT_COST_BPS_RT, inverse=False):
+    """Linear contracts only. Reject off-grid fills instead of changing the fill."""
+    from decimal import Decimal as D, DecimalException, ROUND_CEILING
 
-    if direction == "BUY":
-        return (
-            round(entry - stop_dist, 6),
-            round(entry + reward_1, 6),
-            round(entry + reward_2, 6),
-            net_rr,
-        )
-    return (
-        round(entry + stop_dist, 6),
-        round(entry - reward_1, 6),
-        round(entry - reward_2, 6),
-        net_rr,
-    )
+    invalid = (None,) * 4
+    if inverse or direction not in ("BUY", "SELL"):
+        return invalid
+    try:
+        e, atr, tick, cost = (D(str(x)) for x in (entry, atr14, tick_size, cost_bps))
+        if not all(x.is_finite() and x > 0 for x in (e, atr, tick, cost)) or e % tick:
+            return invalid
+        def up(x):
+            return (x / tick).to_integral_value(rounding=ROUND_CEILING) * tick
+
+        sign = 1 if direction == "BUY" else -1
+        risk = up(max(D("1.5") * atr, e * D(".008")))
+        fees = e * cost / 10000
+        target = up(max(D("2.2") * risk, D(str(MIN_NET_RR)) * (risk + fees) + fees))
+        far = up(max(D("3.2") * risk, target * D("1.4")))
+        levels = (e - sign*risk, e + sign*target, e + sign*far)
+        sl, first, second = map(float, levels)
+        rr = (target - fees) / (risk + fees)
+        if any(D(str(float(x))) != x or x <= 0 for x in (*levels, e)):
+            return invalid
+        if not sign*sl < sign*float(e) < sign*first < sign*second or rr < D(str(MIN_NET_RR)):
+            return invalid
+        return sl, first, second, float(rr)
+    except (DecimalException, ValueError, OverflowError, TypeError):
+        return invalid
 
 
 def run_multi_exchange_stage_b_analysis(

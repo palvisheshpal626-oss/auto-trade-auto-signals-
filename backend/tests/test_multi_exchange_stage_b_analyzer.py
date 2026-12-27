@@ -13,12 +13,12 @@ from app.crypto_futures.multi_exchange_stage_b_analyzer import (
 
 
 def test_trade_geometry_enforces_min_net_rr_after_cost():
-    sl, tp1, tp2, net_rr = _compute_trade_geometry("BUY", 100.0, 1.0)
+    sl, tp1, tp2, net_rr = _compute_trade_geometry("BUY", 100.0, 1.0, tick_size=0.01)
     assert sl is not None and tp1 is not None and tp2 is not None and net_rr is not None
     assert sl < 100.0 < tp1 < tp2
     assert net_rr >= MIN_NET_RR
 
-    sl_s, tp1_s, tp2_s, net_rr_s = _compute_trade_geometry("SELL", 100.0, 1.0)
+    sl_s, tp1_s, tp2_s, net_rr_s = _compute_trade_geometry("SELL", 100.0, 1.0, tick_size=0.01)
     assert sl_s is not None and tp1_s is not None and tp2_s is not None and net_rr_s is not None
     assert sl_s > 100.0 > tp1_s > tp2_s
     assert net_rr_s >= MIN_NET_RR

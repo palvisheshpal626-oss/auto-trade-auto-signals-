@@ -185,33 +185,76 @@ def calculate_safe_position_size(
 
 
 class AtomicRiskReservationLedger:
-    """In-memory atomic risk reservation ledger preventing concurrent over-allocation."""
+    """Use one SQLite file per shared portfolio. In-memory by default."""
 
-    def __init__(self, max_total_risk: float) -> None:
-        self.max_total_risk = max(0.0, float(max_total_risk))
-        self._reservations: dict[str, float] = {}
+    def __init__(self, max_total_risk: float, db_path=":memory:") -> None:
+        import sqlite3
+        import threading
+        from fractions import Fraction
+
+        self._budget = self._amount(max_total_risk)
+        if self._budget is None:
+            raise ValueError("Invalid risk budget")
+        self.max_total_risk = float(self._budget)
+        self._lock = threading.Lock()
+        self._db = sqlite3.connect(db_path, check_same_thread=False, timeout=30)
+        with self._db:
+            self._db.execute("BEGIN IMMEDIATE")
+            self._db.execute("CREATE TABLE IF NOT EXISTS risk_budget (id INTEGER PRIMARY KEY, amount TEXT)")
+            self._db.execute("CREATE TABLE IF NOT EXISTS risk_holds (candidate TEXT PRIMARY KEY, amount TEXT)")
+            self._db.execute("INSERT OR IGNORE INTO risk_budget VALUES (1, ?)", (str(self._budget),))
+            if Fraction(self._db.execute("SELECT amount FROM risk_budget WHERE id=1").fetchone()[0]) != self._budget:
+                raise ValueError("Shared portfolio budget mismatch")
+
+    @staticmethod
+    def _amount(value):
+        from fractions import Fraction
+        import math
+
+        try:
+            if math.isfinite(float(value)) and float(value) > 0:
+                return Fraction(str(value))
+        except (ValueError, TypeError, OverflowError):
+            pass
+        return None
+
+    def _total(self):
+        from fractions import Fraction
+        return sum(Fraction(row[0]) for row in self._db.execute("SELECT amount FROM risk_holds"))
 
     @property
     def reserved_risk(self) -> float:
-        return round(sum(self._reservations.values()), 6)
+        with self._lock:
+            return float(self._total())
 
     @property
     def available_risk(self) -> float:
-        return round(max(0.0, self.max_total_risk - self.reserved_risk), 6)
+        with self._lock:
+            return float(self._budget - self._total())
 
     def reserve(self, candidate_id: str, risk_amount: float) -> dict[str, Any]:
-        amt = float(risk_amount)
-        if candidate_id in self._reservations:
-            return {"accepted": False, "reason": "DUPLICATE_RESERVATION"}
-        if amt <= 0:
+        amt = self._amount(risk_amount)
+        if amt is None:
             return {"accepted": False, "reason": "INVALID_RISK_AMOUNT"}
-        if self.reserved_risk + amt > self.max_total_risk + 1e-9:
-            return {"accepted": False, "reason": "INSUFFICIENT_RISK_BUDGET", "available": self.available_risk}
-        self._reservations[candidate_id] = amt
-        return {"accepted": True, "reserved": self.reserved_risk, "available": self.available_risk}
+        if not isinstance(candidate_id, str) or not candidate_id.strip():
+            return {"accepted": False, "reason": "INVALID_CANDIDATE"}
+        with self._lock, self._db:
+            self._db.execute("BEGIN IMMEDIATE")
+            if self._db.execute("SELECT 1 FROM risk_holds WHERE candidate=?", (candidate_id,)).fetchone():
+                return {"accepted": False, "reason": "DUPLICATE_RESERVATION"}
+            total = self._total()
+            if total + amt > self._budget:
+                return {"accepted": False, "reason": "INSUFFICIENT_RISK_BUDGET", "available": float(self._budget-total)}
+            self._db.execute("INSERT INTO risk_holds VALUES (?,?)", (candidate_id, str(amt)))
+            return {"accepted": True, "reserved": float(total+amt), "available": float(self._budget-total-amt)}
 
     def release(self, candidate_id: str) -> bool:
-        return self._reservations.pop(candidate_id, None) is not None
+        with self._lock, self._db:
+            return self._db.execute("DELETE FROM risk_holds WHERE candidate=?", (candidate_id,)).rowcount == 1
+
+    def close(self):
+        with self._lock:
+            self._db.close()
 
 
 def run_portfolio_stress_scenarios(
