@@ -205,8 +205,26 @@ def answer_moti_query(
     safety = check_execution_safety(text)
     intent = classify_moti_intent(text)
     low_t = text.lower()
-    if any(k in low_t for k in ("win prob", "chance of winning", "chance of losing", "winning probability", "probability reliable", "probability unavailable")):
+    if any(k in low_t for k in ("win prob", "chance of winning", "chance of losing", "winning probability", "probability reliable", "probability unavailable", "highest win")):
         intent = "WIN_PROBABILITY_QUERY"
+    elif any(k in low_t for k in ("how many markets", "markets have you scanned", "scan status", "scanner progress", "connected exchange", "multi-exchange")):
+        intent = "SCANNER_STATUS_QUERY"
+    elif any(k in low_t for k in ("best crypto", "best market", "best opportunity", "crypto futures trade", "find a trade", "find another market", "which market is best")):
+        intent = "BEST_CRYPTO_QUERY"
+    elif any(k in low_t for k in ("eurusd", "gbpusd", "usdjpy", "xauusd", "forex", "gold")) and not any(k in low_t for k in ("btc", "eth", "sol", "xrp", "bnb", "crypto")):
+        intent = "FX_SESSION_QUERY"
+    elif any(k in low_t for k in ("analyze bitcoin", "analyze btc", "analyze ethereum", "analyze eth", "analyze solana", "analyze sol", "analyze xrp", "analyze bnb")):
+        intent = "LIVE_CRYPTO_SYMBOL_QUERY"
+        if "bitcoin" in low_t or "btc" in low_t:
+            sym = "BTCUSDT"
+        elif "ethereum" in low_t or "eth" in low_t:
+            sym = "ETHUSDT"
+        elif "solana" in low_t or "sol" in low_t:
+            sym = "SOLUSDT"
+        elif "xrp" in low_t:
+            sym = "XRPUSDT"
+        elif "bnb" in low_t:
+            sym = "BNBUSDT"
     elif any(k in low_t for k in ("monitoring", "monitored market", "ready to trade", "still showing wait", "closest to readiness", "current position", "profit or loss", "stop loss approaching", "my active trade")):
         intent = "MONITOR_POSITION_QUERY"
     sym = extract_symbol(text) or ctx.get("last_symbol") or "BTCUSDT"
@@ -221,6 +239,82 @@ def answer_moti_query(
             "Live trading remains disabled (`shadow_mode=true`, `live_trading_enabled=false`). "
             "I can analyze the market or prepare a manual read-only trade plan instead."
         )
+    elif intent == "SCANNER_STATUS_QUERY":
+        tool_used = "full_universe_batch_scanner"
+        from app.crypto_futures.full_universe_batch_scanner import get_full_scan_status
+        from app.core.universal_intelligence_engine import DB_PATH
+        import sqlite3
+
+        st = get_full_scan_status()
+        mxi_total = 0
+        mxi_ex = 0
+        if DB_PATH.exists():
+            try:
+                c = sqlite3.connect(f"file:{DB_PATH}?mode=ro", uri=True, timeout=3.0)
+                mxi_total, mxi_ex = c.execute("SELECT COUNT(*), COUNT(DISTINCT exchange) FROM cf_multi_exchange_instruments").fetchone()
+                c.close()
+            except Exception:
+                pass
+        body = (
+            f"We currently have {mxi_total:,} discovered tradable crypto instruments across {mxi_ex} connected exchanges. "
+            f"In the active full-market scan ({st.get('category', 'ALL MARKETS')}), {st.get('cursor_index', 0)} of "
+            f"{st.get('total_eligible', 0)} eligible markets have been processed in cycle {st.get('cycle_number', 1)} "
+            f"at {st.get('markets_per_sec', 0)} markets per second."
+        )
+        evidence = {"multi_exchange_total": mxi_total, "exchanges": mxi_ex, "scan_state": st.get("status")}
+    elif intent == "BEST_CRYPTO_QUERY":
+        tool_used = "instant_opportunity_search"
+        from app.crypto_futures.instant_opportunity_search import GLOBAL_SEARCH_ENGINE
+
+        res = GLOBAL_SEARCH_ENGINE.evaluate()
+        if res.get("qualified_count", 0) > 0:
+            q0 = res["qualified_opportunities"][0]
+            body = (
+                f"The strongest qualified Crypto Futures opportunity right now is {q0['symbol']} {q0['directional_outlook']} "
+                f"at mark price {q0.get('mark_price')}. Current status is {q0['search_state']}."
+            )
+            evidence = q0
+        else:
+            body = (
+                f"I searched {res.get('markets_scanned', 0)} live eligible markets and no cryptocurrency contract currently passes "
+                "all mandatory economic, probability, and risk gates. Decision remains WAIT while continuous scanning searches for a ready trade."
+            )
+            evidence = {"markets_scanned": res.get("markets_scanned"), "qualified_count": 0}
+    elif intent == "FX_SESSION_QUERY":
+        tool_used = "universal_intelligence_engine"
+        from app.core.universal_intelligence_engine import resolve_single_authoritative_signal
+
+        fx_sym = "XAUUSD" if ("xauusd" in low_t or "gold" in low_t) else ("GBPUSD" if "gbpusd" in low_t else ("USDJPY" if "usdjpy" in low_t else "EURUSD"))
+        sig = resolve_single_authoritative_signal(fx_sym)
+        if sig.get("market_closed"):
+            body = (
+                f"The {fx_sym} market is currently closed for the weekend session. "
+                "I will not present an older quote as a live trading opportunity."
+            )
+        elif not sig.get("data_available"):
+            body = f"Live broker data for {fx_sym} is currently unavailable, so I am treating it as WAIT rather than using stale data."
+        else:
+            body = f"{fx_sym} is live at {sig.get('mark_price')} with status {sig.get('readiness_state')}."
+        evidence = {"symbol": fx_sym, "market_closed": sig.get("market_closed"), "readiness_state": sig.get("readiness_state")}
+    elif intent == "LIVE_CRYPTO_SYMBOL_QUERY":
+        tool_used = "universal_intelligence_engine"
+        from app.core.universal_intelligence_engine import resolve_single_authoritative_signal
+
+        sig = resolve_single_authoritative_signal(sym)
+        tp = sig.get("trade_probability") or {}
+        if not sig.get("data_available"):
+            body = f"Live market data for {sym} is currently unavailable, so the decision is WAIT."
+        else:
+            p_note = (
+                f"validated win probability is {tp['trade_win_prob_pct']:.2f}%"
+                if tp.get("is_validated") and tp.get("trade_win_prob_pct") is not None
+                else "validated win probability is not available yet"
+            )
+            body = (
+                f"{sym} is currently trading around {sig.get('mark_price')} with a {sig.get('directional_outlook')} outlook "
+                f"and {sig.get('readiness_state')} status. Its {p_note}, so the final decision is {sig.get('final_decision')}."
+            )
+        evidence = {"symbol": sym, "mark_price": sig.get("mark_price"), "readiness_state": sig.get("readiness_state"), "final_decision": sig.get("final_decision")}
     elif intent == "MONITOR_POSITION_QUERY":
         tool_used = "trade_readiness_monitor"
         from app.crypto_futures.trade_readiness_monitor import list_manual_positions, list_monitored_markets
@@ -292,19 +386,18 @@ def answer_moti_query(
         else:
             body = f"Hi Vishesh! Win Probability for {sym} is Not Available (MODEL_UNAVAILABLE). Live trading remains disabled."
     elif intent == "MARKET_STATUS":
-        tool_used = "liquidity_snapshot"
-        p31 = _load_json("phase31_live_orderbook.json")
-        if p31 and p31.get("live_orderbooks"):
-            obs = {o["symbol"]: o for o in p31["live_orderbooks"]}
-            b = obs.get("BTCUSDT", {}).get("analysis", {})
-            e = obs.get("ETHUSDT", {}).get("analysis", {})
+        tool_used = "universal_intelligence_engine"
+        from app.core.universal_intelligence_engine import resolve_single_authoritative_signal
+
+        btc = resolve_single_authoritative_signal("BTCUSDT")
+        eth = resolve_single_authoritative_signal("ETHUSDT")
+        if btc.get("data_available") or eth.get("data_available"):
             body = (
-                f"From the latest public Binance Futures order-book snapshot, BTCUSDT mid is {b.get('mid_price')} "
-                f"(spread {b.get('spread_bps')} bps, regime {b.get('liquidity_regime')}) and ETHUSDT mid is {e.get('mid_price')} "
-                f"(spread {e.get('spread_bps')} bps, regime {e.get('liquidity_regime')}). "
-                "These are read-only snapshots; live trading remains disabled."
+                f"Crypto Futures markets are open. BTCUSDT is around {btc.get('mark_price')} "
+                f"and ETHUSDT is around {eth.get('mark_price')}. "
+                f"Current status is {btc.get('readiness_state')}; live trading remains disabled."
             )
-            evidence = {"source": "phase31_live_orderbook.json", "btc_mid": b.get("mid_price"), "eth_mid": e.get("mid_price")}
+            evidence = {"source": "universal_intelligence_engine", "btc_mark": btc.get("mark_price"), "eth_mark": eth.get("mark_price")}
         else:
             body = "Live market snapshot data is currently unavailable. Live trading remains disabled."
     elif intent == "SYMBOL_ANALYSIS":
