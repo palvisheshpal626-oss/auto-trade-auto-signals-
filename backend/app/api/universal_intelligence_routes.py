@@ -125,3 +125,11 @@ def post_multi_exchange_tickers(persist: bool = Query(default=True)):
     from app.crypto_futures.multi_exchange_bulk_tickers import sweep_multi_exchange_bulk_tickers
 
     return sweep_multi_exchange_bulk_tickers(persist=persist)
+
+
+@router.post("/multi-exchange-ohlcv-probe")
+def post_multi_exchange_ohlcv_probe(persist: bool = Query(default=True)):
+    """Fetch live H1 OHLCV candles & compute causal Stage B features across all 6 non-Binance futures exchanges."""
+    from app.crypto_futures.multi_exchange_ohlcv_adapter import run_multi_exchange_stage_b_probe
+
+    return run_multi_exchange_stage_b_probe(persist=persist)
