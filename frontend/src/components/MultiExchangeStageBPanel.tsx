@@ -25,6 +25,10 @@ interface StageBSignal {
   qualification_status: string;
   blocking_reason: string;
   analyzed_at_utc: string;
+  quote_ms: number;
+  expiry_ms: number;
+  cost_bps: number;
+  last_candle_ts_ms: number;
 }
 
 interface StageBPayload {
@@ -49,16 +53,14 @@ interface FullScanStatus {
   current_batch?: number;
   total_batches?: number;
   total_eligible?: number;
-  completed_in_cycle?: number;
+  cursor_index?: number;
   progress_pct?: number;
   markets_per_sec?: number;
 }
 
 function fmtPrice(v: number | null | undefined): string {
   if (v === null || v === undefined || !Number.isFinite(v)) return "--";
-  if (Math.abs(v) >= 100) return v.toFixed(2);
-  if (Math.abs(v) >= 1) return v.toFixed(4);
-  return v.toFixed(6);
+  return String(v);
 }
 
 export function MultiExchangeStageBPanel({ baseUrl }: { baseUrl: string }) {
@@ -90,7 +92,11 @@ export function MultiExchangeStageBPanel({ baseUrl }: { baseUrl: string }) {
   useEffect(() => {
     void loadData();
     const id = window.setInterval(() => void loadData(), 30000);
-    return () => window.clearInterval(id);
+    const expiry = window.setInterval(() => {
+      const active = (row: StageBSignal) => row.expiry_ms > Date.now();
+      setData(old => old && [...old.top_buy, ...old.top_sell].some(row => !active(row)) ? null : old);
+    }, 1000);
+    return () => { window.clearInterval(id); window.clearInterval(expiry); };
   }, [loadData]);
 
   const runStageBScan = async () => {
@@ -180,9 +186,9 @@ export function MultiExchangeStageBPanel({ baseUrl }: { baseUrl: string }) {
           </div>
         </div>
         <div className="rounded border border-slate-800 bg-slate-950/60 p-2">
-          <div className="text-[10px] text-slate-400">Registry Tickers</div>
+          <div className="text-[10px] text-slate-400">Availability checks</div>
           <div className="text-sm font-bold text-cyan-300">
-            {scanStatus?.completed_in_cycle ?? 0} / {scanStatus?.total_eligible ?? 0}
+            {scanStatus?.cursor_index ?? 0} / {scanStatus?.total_eligible ?? 0}
           </div>
         </div>
       </div>
@@ -200,21 +206,31 @@ export function MultiExchangeStageBPanel({ baseUrl }: { baseUrl: string }) {
                   <th className="p-1.5">Contract</th>
                   <th className="p-1.5">Strategy</th>
                   <th className="p-1.5">Entry</th>
-                  <th className="p-1.5">SL / TP1</th>
+                  <th className="p-1.5">SL / TP1 / TP2</th>
                   <th className="p-1.5">Net R:R</th>
-                  <th className="p-1.5">Score</th>
+                  <th className="p-1.5">Score (points)</th>
                 </tr>
               </thead>
               <tbody>
                 {(data?.top_buy ?? []).slice(0, 8).map((r) => (
                   <tr key={r.venue_key} className="border-t border-slate-800/60 text-slate-200">
                     <td className="p-1.5 font-semibold text-emerald-200">
-                      {r.exchange}:{r.symbol}
+                      {r.venue_key} {r.timeframe}
+                      <details className="font-normal text-slate-300">
+                        <summary>Research only</summary>
+                        <div>Bar open {new Date(r.last_candle_ts_ms).toISOString()}</div>
+                        <div>Quote {new Date(r.quote_ms).toISOString()}</div>
+                        <div>Analysis {r.analyzed_at_utc}</div>
+                        <div>Expires {new Date(r.expiry_ms).toISOString()}</div>
+                        <div>Estimated cost {r.cost_bps.toFixed(2)} bps</div>
+                        <div>Probability unavailable. Independent calibration pending.</div>
+                        <div>{r.blocking_reason}</div>
+                      </details>
                     </td>
                     <td className="p-1.5 text-slate-400">{r.winning_strategy}</td>
                     <td className="p-1.5">{fmtPrice(r.entry_price)}</td>
                     <td className="p-1.5">
-                      {fmtPrice(r.stop_loss)} / {fmtPrice(r.take_profit_1)}
+                      {fmtPrice(r.stop_loss)} / {fmtPrice(r.take_profit_1)} / {fmtPrice(r.take_profit_2)}
                     </td>
                     <td className="p-1.5 font-semibold text-emerald-300">
                       {r.planned_net_rr?.toFixed(2) ?? "--"}
@@ -245,21 +261,31 @@ export function MultiExchangeStageBPanel({ baseUrl }: { baseUrl: string }) {
                   <th className="p-1.5">Contract</th>
                   <th className="p-1.5">Strategy</th>
                   <th className="p-1.5">Entry</th>
-                  <th className="p-1.5">SL / TP1</th>
+                  <th className="p-1.5">SL / TP1 / TP2</th>
                   <th className="p-1.5">Net R:R</th>
-                  <th className="p-1.5">Score</th>
+                  <th className="p-1.5">Score (points)</th>
                 </tr>
               </thead>
               <tbody>
                 {(data?.top_sell ?? []).slice(0, 8).map((r) => (
                   <tr key={r.venue_key} className="border-t border-slate-800/60 text-slate-200">
                     <td className="p-1.5 font-semibold text-rose-200">
-                      {r.exchange}:{r.symbol}
+                      {r.venue_key} {r.timeframe}
+                      <details className="font-normal text-slate-300">
+                        <summary>Research only</summary>
+                        <div>Bar open {new Date(r.last_candle_ts_ms).toISOString()}</div>
+                        <div>Quote {new Date(r.quote_ms).toISOString()}</div>
+                        <div>Analysis {r.analyzed_at_utc}</div>
+                        <div>Expires {new Date(r.expiry_ms).toISOString()}</div>
+                        <div>Estimated cost {r.cost_bps.toFixed(2)} bps</div>
+                        <div>Probability unavailable. Independent calibration pending.</div>
+                        <div>{r.blocking_reason}</div>
+                      </details>
                     </td>
                     <td className="p-1.5 text-slate-400">{r.winning_strategy}</td>
                     <td className="p-1.5">{fmtPrice(r.entry_price)}</td>
                     <td className="p-1.5">
-                      {fmtPrice(r.stop_loss)} / {fmtPrice(r.take_profit_1)}
+                      {fmtPrice(r.stop_loss)} / {fmtPrice(r.take_profit_1)} / {fmtPrice(r.take_profit_2)}
                     </td>
                     <td className="p-1.5 font-semibold text-rose-300">
                       {r.planned_net_rr?.toFixed(2) ?? "--"}
