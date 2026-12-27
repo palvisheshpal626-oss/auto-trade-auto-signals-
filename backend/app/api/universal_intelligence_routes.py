@@ -101,3 +101,11 @@ def post_full_scan_stop():
     from app.crypto_futures.full_universe_batch_scanner import set_scan_status
 
     return set_scan_status("STOPPED")
+
+
+@router.get("/high-probability")
+def get_high_probability_opportunities(category: str = Query(default="ALL MARKETS")):
+    """Return honest probability-tiered opportunities across the full eligible universe."""
+    from app.crypto_futures.high_probability_hunter import hunt_high_probability_opportunities
+
+    return hunt_high_probability_opportunities(category=category)
