@@ -1,0 +1,48 @@
+{
+  "recorded_at_utc": "2026-12-27T05:14:37.106601+00:00",
+  "git_commit": "996752e",
+  "cycles_attempted": 3,
+  "cycles_passed": 3,
+  "all_passed": true,
+  "cycles": [
+    {
+      "cycle": 1,
+      "started_at_utc": "2026-12-27T05:13:27.577426+00:00",
+      "spawned_pid": 20904,
+      "bound_pid": 14408,
+      "http_200_ok": true,
+      "boot_to_ready_s": 20.66,
+      "matrix_status": 200,
+      "level": 2,
+      "readiness_label": "LEVEL 2 \u2014 SHADOW_RESEARCH_SIGNALS",
+      "candles": 148290,
+      "instruments": 11360
+    },
+    {
+      "cycle": 2,
+      "started_at_utc": "2026-12-27T05:13:54.839126+00:00",
+      "spawned_pid": 15804,
+      "bound_pid": 19836,
+      "http_200_ok": true,
+      "boot_to_ready_s": 7.0,
+      "matrix_status": 200,
+      "level": 2,
+      "readiness_label": "LEVEL 2 \u2014 SHADOW_RESEARCH_SIGNALS",
+      "candles": 148290,
+      "instruments": 11360
+    },
+    {
+      "cycle": 3,
+      "started_at_utc": "2026-12-27T05:14:07.121381+00:00",
+      "spawned_pid": 21464,
+      "bound_pid": 9236,
+      "http_200_ok": true,
+      "boot_to_ready_s": 25.35,
+      "matrix_status": 200,
+      "level": 2,
+      "readiness_label": "LEVEL 2 \u2014 SHADOW_RESEARCH_SIGNALS",
+      "candles": 177776,
+      "instruments": 11360
+    }
+  ]
+}

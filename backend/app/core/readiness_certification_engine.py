@@ -32,6 +32,7 @@ C08_ARTIFACT = ROOT_DIR / "backend" / "app" / "crypto_futures" / "artifacts" / "
 ELECTRON_SETUP = ROOT_DIR / "desktop" / "dist" / "AI Autonomous Trading Terminal Setup 1.0.0.exe"
 ELECTRON_PORTABLE = ROOT_DIR / "desktop" / "dist" / "AI Autonomous Trading Terminal 1.0.0.exe"
 FRONTEND_BUILD_ID = ROOT_DIR / "frontend" / ".next" / "BUILD_ID"
+RESTART_SOAK_LEDGER = ROOT_DIR / "backend" / "app" / "core" / "artifacts" / "l0_restart_soak_ledger.json"
 
 SAFETY_LOCKS = {
     "shadow_mode": True,
@@ -200,6 +201,27 @@ def compute_readiness_matrix(db_path: Path | None = None) -> dict[str, Any]:
     build_id = FRONTEND_BUILD_ID.read_text(encoding="utf-8").strip() if FRONTEND_BUILD_ID.exists() else None
     electron_built = ELECTRON_SETUP.exists() and ELECTRON_PORTABLE.exists()
 
+    soak_status = "NOT_TESTED"
+    soak_evidence = "Cold boot verified (~6s); 3-restart soak test not yet recorded in automated ledger."
+    soak_blocker = "Run 3 consecutive controlled restarts and log HTTP 200 recovery times."
+    if RESTART_SOAK_LEDGER.exists():
+        try:
+            soak = json.loads(RESTART_SOAK_LEDGER.read_text(encoding="utf-8"))
+            passed = int(soak.get("cycles_passed", 0))
+            attempted = int(soak.get("cycles_attempted", 0))
+            if soak.get("all_passed") and passed >= 3:
+                soak_status = "PASS"
+                boots = [c.get("boot_to_ready_s") for c in soak.get("cycles", [])]
+                soak_evidence = f"commit={soak.get('git_commit')}, cycles={passed}/{attempted} HTTP 200, boot_s={boots}"
+                soak_blocker = ""
+            else:
+                soak_status = "FAIL"
+                soak_evidence = f"cycles={passed}/{attempted} passed"
+                soak_blocker = "Not all 3 controlled restart cycles passed HTTP 200 recovery."
+        except Exception as exc:
+            soak_status = "PARTIAL"
+            soak_evidence = f"Failed to parse restart soak ledger: {exc}"
+
     gates: list[dict[str, Any]] = [
         # LEVEL 0 — Foundation / Safety
         _gate(
@@ -229,9 +251,9 @@ def compute_readiness_matrix(db_path: Path | None = None) -> dict[str, Any]:
             "L0-04",
             0,
             "Controlled 3-restart backend soak recovery",
-            "NOT_TESTED",
-            "Cold boot verified (~6s); 3-restart soak test not yet recorded in automated ledger.",
-            "Run 3 consecutive controlled restarts and log HTTP 200 recovery times.",
+            soak_status,
+            soak_evidence,
+            soak_blocker,
         ),
 
         # LEVEL 1 — Market Intelligence Only

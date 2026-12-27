@@ -2,7 +2,7 @@
 
 **Project:** `E:\AI tool for tr`
 **Branch:** `fix/cf-signal-clarity-and-performance`
-**Evaluated At (UTC):** `2026-12-27T05:08:39Z`
+**Evaluated At (UTC):** `2026-12-27T05:14:37Z`
 **Dynamic Engine:** `backend/app/core/readiness_certification_engine.py` (`readiness-cert-v1.0.0`)
 **Live Endpoint:** `GET /api/v1/readiness-certification/matrix`
 **Computed Readiness Level:** **`LEVEL 2 — SHADOW_RESEARCH_SIGNALS`**
@@ -17,9 +17,9 @@
 
 | Level | Gate Breakdown | Status |
 | --- | --- | --- |
-| `LEVEL 0` — Foundation | `3 PASS`, `1 NOT_TESTED` | Core foundation OK (`L0-04` 3-restart soak test pending) |
-| `LEVEL 1` — Market Intelligence | `3 PASS`, `2 PARTIAL`, `1 EXTERNALLY_BLOCKED` | Core discovery/tickers/options OK; OHLCV backfill `16.21%` |
-| `LEVEL 2` — Shadow Research Signals | `4 PASS` | Active shadow supervisor, 8 campaigns, 10 TB48 models |
+| `LEVEL 0` — Foundation | **`4 PASS`** | **All Level 0 gates PASS** (incl. `3/3` controlled restart soak) |
+| `LEVEL 1` — Market Intelligence | `3 PASS`, `2 PARTIAL`, `1 EXTERNALLY_BLOCKED` | `11,360` venue instruments; `207,776` H1 candles (`37.67%`) |
+| `LEVEL 2` — Shadow Research Signals | **`4 PASS`** | Active shadow supervisor (`cycle=88`), 8 campaigns, 10 TB48 models |
 | `LEVEL 3` — Independent Validation | `1 IN_PROGRESS`, `1 PARTIAL` | Best exploratory `C08_XRP_PROB_TOP5` has `n=27` (`<100` floor) |
 | `LEVEL 4` — Prospective Validation | `1 ELAPSED_TIME_REQUIRED` | `0` closed shadow positions (`22` pending, `1` open) |
 | `LEVEL 5` — Manual Signal Certified | `2 OPERATOR_REQUIRED`, `1 FAIL` | Blocked until Level 3, 4, and operator gates PASS |
@@ -28,18 +28,18 @@
 
 | Gate | Level | Status | Name | Evidence |
 | --- | --- | --- | --- | --- |
-| `L0-01` | 0 | `PASS` | SQLite WAL database intact and non-empty | `db_exists=True, size_bytes=228855808` |
+| `L0-01` | 0 | `PASS` | SQLite WAL database intact and non-empty | `db_exists=True, size_bytes=251514880` |
 | `L0-02` | 0 | `PASS` | Immutable safety locks enforced | All 7 locks enforced (`shadow_mode=true`, `execution_allowed=false`) |
 | `L0-03` | 0 | `PASS` | Frontend production build present | `BUILD_ID=yYElVkbrCAoSm1X0oOFcp` |
-| `L0-04` | 0 | `NOT_TESTED` | Controlled 3-restart backend soak recovery | Cold boot verified (~`6s`); automated 3-restart soak ledger pending |
-| `L1-01` | 1 | `PASS` | Multi-exchange canonical instrument discovery | `instruments=7183`, `legacy_stage_a=776` |
+| `L0-04` | 0 | **`PASS`** | Controlled 3-restart backend soak recovery | `commit=996752e, cycles=3/3 HTTP 200, boot_s=[20.66, 7.0, 25.35]` (`l0_restart_soak_ledger.json`) |
+| `L1-01` | 1 | `PASS` | Multi-exchange canonical instrument discovery | **`instruments=11360`** across `10` exchanges (`+4,177` BingX/Kraken/Deribit) |
 | `L1-02` | 1 | `PASS` | Multi-exchange live ticker coverage | `tickers=5868` |
-| `L1-03` | 1 | `PASS` | Live Deribit crypto options chain with Greeks | `options_chain_rows=1684` |
-| `L1-04` | 1 | `PARTIAL` | Full-universe multi-exchange historical OHLCV (`>=95%`) | **`89,276` H1 candles across `895/5,521` contracts (`16.21%`)** |
+| `L1-03` | 1 | `PASS` | Live Deribit crypto options chain with Greeks | `options_chain_rows=1684` (BTC/ETH priced) + `2,600` USDC options discovered |
+| `L1-04` | 1 | `PARTIAL` | Full-universe multi-exchange historical OHLCV (`>=95%`) | **`207,776` H1 candles across `2,080/5,521` contracts (`37.67%`)**; queue `2,900 PENDING` |
 | `L1-05` | 1 | `PARTIAL` | All 18 mandatory quant libraries operational | **`19/22` functional OK** (incl. `vectorbt 1.2.3` & **`pysr 2.7.3` + Julia `1.13.5` `fit_s=3.28s`**) |
 | `L1-06` | 1 | `EXTERNALLY_BLOCKED` | OKX perpetual swap adapter connectivity | Timed out via `urllib` (`21.39s`) and `ccxt 4.5.99` (`20.04s`) |
 | `L2-01` | 2 | `PASS` | Frozen prospective shadow campaigns registered | `campaigns=8` (`C01–C06`, `C07_XRP_TRAIL`, `C08_XRP_PROB_TOP5`) |
-| `L2-02` | 2 | `PASS` | Continuous shadow supervisor heartbeat active | `heartbeats=83`, `cycle=87`, `pid=16884`, `age_sec=36.0` |
+| `L2-02` | 2 | `PASS` | Continuous shadow supervisor heartbeat active | `heartbeats=84`, `cycle=88`, `pid=16884`, `age_sec=99.6` |
 | `L2-03` | 2 | `PASS` | Probability model artifacts present (purged 48h TB) | `tb48_prob_metrics_v1.json`: `10` LONG/SHORT models across 5 symbols |
 | `L2-04` | 2 | `PASS` | Shadow paper position pipeline active | `ENTRY_PENDING: 22`, `POSITION_OPEN: 1`, `closed: 0` |
 | `L3-01` | 3 | `IN_PROGRESS` | Independently validated positive expectancy (`n >= 100`) | `C08_XRP_PROB_TOP5`: `n=27`, `1x PF=2.309`, `2x PF=2.010`, `3x PF=1.750` |
@@ -49,25 +49,37 @@
 | `L5-02` | 5 | `OPERATOR_REQUIRED` | Physical voice trials (20x `"Hey Moti"`) | Software pipeline verified; physical mic trials require operator |
 | `L5-03` | 5 | `FAIL` | All Level 0–4 gates passed for manual certification | Blocked by `L3-01`, `L3-02`, `L4-01`, `L5-01`, `L5-02` |
 
-## New Verifications Completed in This Pass
+## New Completed Implementations in This Execution Pass
 
-1. **Dynamic Readiness Engine (`readiness-cert-v1.0.0`)** + route `GET /api/v1/readiness-certification/matrix` + `2/2` unit tests (`test_readiness_certification_engine.py`).
-   - Caught a real schema bug (`worker_id` → `worker_name`, `cycle` → `cycle_number`, `heartbeat_utc` → `recorded_at_utc`) and a real artifact-nesting bug (`tb48_prob_metrics_v1.json` nests 10 models under `"symbols"`).
-2. **PySR `2.7.3` + Julia `1.13.5` Functional Fit Verified (`research_envs/py311_quant`)**:
-   - `cold_import_s=9.09`, `fit_s=3.28`, `best_eq="x0 - ((x1 * 0.49999997) - x0)"` (recovered `2*x0 - 0.5*x1`).
-   - Verified library count rises to **`19/22 OK`**.
-3. **Multi-Exchange H1 OHLCV Backfill Scaled (`+45,599` candles in `30.28s`)**:
-   - `480` targeted contracts → `ok=459`, `fail=21`.
-   - `cf_multi_exchange_candles`: **`89,276` rows across `895` contracts (`16.21%` of `5,521` pure Crypto F&O)**, up from `128` (`2.32%`).
-4. **Targeted Pytest Suites**:
-   - `14 passed in 0.81s` (`test_readiness_certification_engine.py`, `test_crypto_options_engine.py`, `test_trade_readiness_monitor.py`, `test_instant_opportunity_search.py`, `test_trade_win_probability_service.py`).
-5. **Live HTTP Smoke Check (`8/8 HTTP 200`)** before the `tb48_models` parser fix:
-   - `system_status` `698.4 ms`, `readiness_matrix` `4207.3 ms`, `capabilities` `1181.8 ms`, `full_scan_status` `200.0 ms`, `high_probability` `215.1 ms`, `prob_summary` `59.3 ms`, `shadow_live_status` `4.5 ms`, `frontend_root` `3.2 ms`.
+1. **Task 1 — 3x Controlled FastAPI Restart Soak (`L0-04 → PASS`):**
+   - `CYCLE 1`: `ok=True`, `pid=14408`, `boot_s=20.66`
+   - `CYCLE 2`: `ok=True`, `pid=19836`, `boot_s=7.0`
+   - `CYCLE 3`: `ok=True`, `pid=9236`, `boot_s=25.35`
+   - Persisted to `backend/app/core/artifacts/l0_restart_soak_ledger.json` and dynamically read by `readiness_certification_engine.py`.
+2. **Task 2 — Canonical Deduplication & Atomic Idempotency Guard:**
+   - Added `backend/app/crypto_futures/canonical_dedup.py` (`cf_canonical_idempotency_keys`, thread-safe WAL init lock + `busy_timeout=10000` + atomic `INSERT OR IGNORE`).
+   - Added `backend/tests/test_canonical_dedup.py` (12-thread race between legacy & canonical symbols + simulated restart recovery: `1` claim wins, `11` rejected).
+   - Fixed a real SQLite concurrency bug (`database is locked` when 12 threads invoked `PRAGMA journal_mode=WAL` concurrently before `busy_timeout`).
+3. **Task 3 — Persistent Multi-Exchange H1 OHLCV Backfill Queue:**
+   - Added `backend/app/crypto_futures/ohlcv_backfill_queue.py` (`cf_ohlcv_backfill_queue`, seeded with `4,956` eligible contracts across 6 exchanges).
+   - Executed **4 live batches**: `1,425 → 2,020` `DONE`, `36` `FAILED`, `2,900` `PENDING`.
+   - **`cf_multi_exchange_candles`: `207,776` rows across `2,080` contracts (`37.67%` of `5,521`)**, up from `128` (`2.32%`). Batch 4 achieved `300/300 OK` (`0` failures) in `18.71s`.
+4. **Canonical Count Reconciliation (`6,322` vs `7,963` vs `7,968`):**
+   - Previous table `cf_multi_exchange_instruments` held `7,183` unique venue keys (`0` internal duplicates): `5,521` pure Crypto F&O futures/perps + `273` `TRADIFI_PERPETUAL` + `1,389` `BINANCE SPOT`.
+   - Legacy `cf_stage_a_quotes` (`776`) added onto `7,183` caused `7,959–7,968`; `5,521 + 273 + 528 = 6,322` reflected unprefixed legacy Binance rows.
+5. **Task 7 — Market Expansion Toward 15,000+ Crypto F&O (`+4,177` Net-New):**
+   - Discovered & persisted into `cf_multi_exchange_instruments` (`7,183 → 11,360` unique venue keys across `10` exchanges):
+     - `BINGX`: `1,334` perpetuals
+     - `KRAKEN`: `215` tradeable futures/perps
+     - `DERIBIT`: `2,600` USDC options + `28` BTC/ETH futures/perps
+   - Combined with `1,684` live priced Deribit BTC/ETH options (`cf_live_options_chain`): **`13,044` total venue instruments** (`11,382` pure Crypto F&O contracts across Futures, Perpetuals, and Options).
+   - `COINEX_FUTURES`: DNS failed (`getaddrinfo failed`).
+6. **Pytest Suite:** **`16 passed in 1.18s`** across 6 suites (`test_readiness_certification_engine.py`, `test_canonical_dedup.py`, `test_crypto_options_engine.py`, `test_trade_readiness_monitor.py`, `test_instant_opportunity_search.py`, `test_trade_win_probability_service.py`).
 
 ## Remaining Honest Blockers
 
 - **Software / Uninstalled:** `freqtrade` (`ModuleNotFoundError`); `cryptofeed` (`order-book==0.6.1` needs MSVC 14.0+ Build Tools); `rdagent` (no Ollama/LLM API key); `torch` CPU wheel (`2.15.0+cpu`).
-- **Network:** `OKX` swap API timeout (`20.04s` ccxt / `21.39s` urllib).
-- **Coverage:** Persistent backfill for remaining `4,626` pure Crypto F&O contracts (`895/5,521 = 16.21%`).
-- **Operator:** Install Electron NSIS Setup (`desktop/dist/AI Autonomous Trading Terminal Setup 1.0.0.exe`, SHA-256 `5FCF02A5...`), check `1366×768` & `1920×1080`, perform 20 physical `"Hey Moti"` wake-word trials.
-- **Elapsed Market Time:** Closed outcomes on frozen `C01–C08` campaigns (`0` closed so far; need `30/60/100+`).
+- **Network:** `OKX` swap API timeout (`20.04s` ccxt / `21.39s` urllib); `COINEX` DNS failure.
+- **Coverage:** Remaining `2,900` `PENDING` contracts in `cf_ohlcv_backfill_queue` (plus BingX/Kraken/Deribit futures OHLCV adapters).
+- **Operator:** Install Electron NSIS Setup (`desktop/dist/AI Autonomous Trading Terminal Setup 1.0.0.exe`, built `27-12-2026`), verify `1366×768` & `1920×1080`, perform 20 physical `"Hey Moti"` wake-word trials.
+- **Elapsed Market Time:** Genuine closed outcomes on frozen `C01–C08` campaigns (`0` closed so far; need `30/60/100+`).
