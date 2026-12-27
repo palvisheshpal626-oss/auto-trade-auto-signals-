@@ -109,3 +109,11 @@ def get_high_probability_opportunities(category: str = Query(default="ALL MARKET
     from app.crypto_futures.high_probability_hunter import hunt_high_probability_opportunities
 
     return hunt_high_probability_opportunities(category=category)
+
+
+@router.post("/multi-exchange-discovery")
+def post_multi_exchange_discovery(persist: bool = Query(default=True)):
+    """Discover genuine public crypto instruments across Binance/Bybit/OKX/Bitget/Gate/KuCoin/Hyperliquid/MEXC."""
+    from app.crypto_futures.multi_exchange_crypto_discovery import discover_multi_exchange_crypto
+
+    return discover_multi_exchange_crypto(persist=persist)
