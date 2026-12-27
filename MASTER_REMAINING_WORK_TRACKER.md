@@ -1,38 +1,31 @@
-# MASTER 9-TASK COMPLETION TRACKER
+# MASTER 9-TASK COMPLETION TRACKER (ENFORCED HONEST STATUSES)
 
 **Branch:** `fix/cf-signal-clarity-and-performance`
-**HEAD:** `6f81309` → updating tracker with verified `27-12-2026` Electron build hashes
-**Updated At (UTC):** `2026-12-27T03:54:00+00:00`
-**Readiness Gate:** `LEVEL 2 — SHADOW_RESEARCH_SIGNALS` | `MANUAL_SIGNAL_NOT_READY` | Live decision: **`WAIT`**
+**Running Backend Revision:** `9b7b957` (`PID=15480` on `127.0.0.1:8000`, `11/11` HTTP `200` verified)
+**Frontend Live Revision:** `6f81309` (`BUILD_ID=yYElVkbrCAoSm1X0oOFcp`, `127.0.0.1:3000`)
+**Updated At (UTC):** `2026-12-27T04:53:00+00:00`
+**Readiness Gate:** **`LEVEL 2 — SHADOW_RESEARCH_SIGNALS`** | **`MANUAL_SIGNAL_NOT_READY`** | Live decision: **`WAIT`**
 
 ## Immutable Safety Locks
 
 `shadow_mode=true` | `live_trading_enabled=false` | `real_trading_authorized=false` | `auto_promotion_applied=false` | `adapter_capability=DATA_ONLY` | `min_reward_risk=1.80` | `execution_allowed=false`
 
-## Key Recent Local Commits
+## Exact Enforced Status Table (No Premature `COMPLETED_AND_VERIFIED`)
 
-- `ca67d32` — Dynamic trade costs + signed correlation guard (`AtomicPortfolioRiskGuard`) live in `/analyze-universe`
-- `06c6942` — Stage B liquid priority cap raised `10/20 → 16/20` (`80%`), cycle `180s → 90s`
-- `5126aaa` — Shared `TradeWinProbabilityService`, real `tb48` purged artifact (10 LONG/SHORT models), prominent Signal Card panel, MOTI `WIN_PROBABILITY_QUERY`
-- `dd1f9ef` — XRP/SOL Top-K net-positive probability `1×–3×` cost stress & Wilson 95% CI report
-- `698df76` — Frozen `C08_XRP_PROB_TOP5` (`sha256: b8c8999ae6e3837e...`) + verified `98/98 (100%)` crypto liquid Stage B coverage prior to sleep/restart
-- `9ab811b` — Persistent `TradeReadinessMonitor`, `/api/v1/readiness/*`, `MONITOR THIS MARKET` / `TRADE NOW` controls, `/active-trades` page
-- `c259f03` — `/active-trades` added to `TerminalShell.tsx` sidebar
-- `0e6e0d7` — `UniversalTradingIntelligenceEngine` + `/api/v1/universal/*`
-- `6128116` — `InstantOpportunitySearchEngine` (`max_foreground_wait_seconds=120`, auto-switch, pin/skip, max 5 qualified)
-- `3f7e3cc` — Recursive full-project capability registry (`150` registered), dynamic Stage A/B universe (`780` discovered), weekend `MARKET CLOSED`
-- `6f81309` — Backend-controlled `02:00 → 00:00` countdown bar (`ReadyOpportunitySearchBar.tsx`) live on `/opportunities` and `/active-trades`
-
-## 9-Task Status
-
-| Task | Status | Verified Evidence | Remaining Blocker / Next Action |
+| Area | Honest Status | Exact Verified Evidence | Remaining Work / Blocker |
 | --- | --- | --- | --- |
-| 1. Stage B coverage & auto-switching | `LIVE_VERIFIED` (code) / climbing post-restart | Crypto liquid reached `98/98 (100%)` pre-restart; currently `25/123` post-morning-boot and climbing automatically (`16/20` priority, `90s` cycle). `120s` auto-switch + `Pin` + `Find Another Market` live. | Continue automatic cycles past `>=95%` (`117/123`). |
-| 2. Dashboard countdown & button sync | `DEPLOYED` (`BUILD_ID=yYElVkbrCAoSm1X0oOFcp`) | `ReadyOpportunitySearchBar.tsx` live on `/opportunities` & `/active-trades` (`HTTP 200`). `TRADE NOW (WAIT)` removed. | Install latest Setup EXE to view in native Electron. |
-| 3. Full capability integration | `LIVE_VERIFIED` (`150` capabilities) | `7` live integrated, `5` isolated Py3.11 research envs, `136` real project modules dynamically registered, `2` external blockers (`Cryptofeed`, `RD-Agent`). | MSVC Build Tools (`Cryptofeed`), Ollama/LLM key (`RD-Agent`). |
-| 4. Universal engine across pages | `LIVE_VERIFIED` (`/api/v1/universal/*`) | `eval=200`, `live_data=200`, `exec=False` on `127.0.0.1:8000` (`PID=19088`). `27 passed in 15.57s`. | Wire remaining legacy pages to shared snapshot as desired. |
-| 5. Forex/Metals & weekend sessions | `LIVE_VERIFIED` (honest status) | `EURUSD` & `XAUUSD` correctly report `MARKET CLOSED` during Fri 22:00–Sun 22:00 UTC; never fabricated. | Re-test live MT5 tick feed when markets reopen Sunday 22:00 UTC. |
-| 6. MOTI alerts & voice | `IMPLEMENTED` / `OPERATOR_VERIFICATION_REQUIRED` | Automated `WIN_PROBABILITY_QUERY`, `MONITOR_POSITION_QUERY`, and `"Hi Vishesh!"` readiness alerts tested. | Operator completes 20 physical `"Hey Moti"` mic/speaker trials inside Electron. |
-| 7. Win probability & strategy research | `DEPLOYED` (experimental service) | `trade-win-prob-v1.0.0` live (`10` models, separate `win`/`loss`/`flat`). `C08_XRP_PROB_TOP5` `1x PF=2.309`, `2x PF=2.010`, `3x PF=1.750` (`n=27`, exploratory). | Untouched prospective holdout (`n >= 100`) & positive EV before promotion. |
-| 8. Native Electron Windows build | `BUILT_PENDING_INSTALL` | Built `27-12-2026` (`electron 35.7.5`, `electron-builder 26.18.0`, `exit 0`, `3m48s`). Setup (`91,519,451` B) SHA-256: `5FCF02A58F9B344AD28608692F7909C60834FA6A886073BA2144A0D348061419`. Portable (`83,938,014` B) SHA-256: `B060EF0B7AB46D88089471DB4557BDF1E58F2681023868EF0B8A526F7E6EB3EE`. | Operator runs Setup EXE (no Windows security disabled) & verifies `1366×768` / `1920×1080`. |
-| 9. Manual real-account certification | `LEVEL 2` (`MANUAL_SIGNAL_NOT_READY`) | `shadow_live_worker_v1` `PID=16324`, `hb=69`, `cycle=72`, `ALIVE_CONTINUOUS`, `8` campaigns (`C01–C08`), `1` `POSITION_OPEN`, `17` `ENTRY_PENDING`, `0` closed. | Keep `WAIT` and all safety locks until every mandatory gate passes. |
+| FastAPI startup & live HTTP | `VERIFIED` (`11/11 HTTP 200`) | Booted cleanly in ~`6s` (`SQLite WAL`, `DuckDB`, `MT5 IPC`, `M01`, `M02`, `M09+M10`, zero errors). All 11 tested endpoints returned `HTTP 200` (`4.9–289.4 ms` warm). | Run 3 controlled restarts when verifying soak recovery. |
+| Canonical registry | `VERIFIED` | `cf_multi_exchange_instruments`: `7,183` venue instruments / `1,950` unique cryptos (`5,521` pure Crypto F&O, `1,389` Spot, `273` Tradifi perp). Legacy `cf_stage_a_quotes`: `776/776` matched (`0` unmatched). | — |
+| Runtime canonical deduplication | `PARTIAL` | Unique primary keys on `cf_multi_exchange_instruments`, `cf_multi_exchange_tickers`, `cf_multi_exchange_candles`, `cf_live_options_chain`. | Enforce canonical dedup across all legacy scanner/signal write paths. |
+| Historical candle coverage | `PARTIAL` | `cf_multi_exchange_candles`: `12,820` H1 candles across **`128` contracts (`2.32%` of `5,521`)**. `duckdb cf_candles`: `687,797` rows. | Persistent full-universe backfill across remaining `5,521` contracts & M1–D1. |
+| Technical & AI capability registry | `VERIFIED` (`157` entries) | `7` live integrated, `5` isolated Py3.11 research envs, `143` project modules dynamically discovered, `2` external blockers. | Wire remaining deep SMC/order-flow/strategy competition to non-Binance venues. |
+| Full-universe analytical integration | `PARTIAL` | Live `cf_multi_exchange_tickers`: `5,868` (`7/7` exchanges in `2.63 s`). Full-scan `/status` reports `6,322/6,322` ticker-backed. `/high-probability` scanned `7,963` (`0` certified `80%+`). | Per-venue full Stage B/C analysis beyond `128` contracts. |
+| All 18 mandatory libraries | `PARTIAL` (`17/22` probe OK) | Functional OK: `ccxt 4.5.99`, `polars 2.2.0`, `numba 0.68.1`, `duckdb 2.0.1`, `talib 0.8.4`, `qlib 0.9.7`, `lightgbm 4.7.0`, `catboost 1.2.10`, `xgboost 3.4.1`, `optuna 5.1.0`, `river 0.27.0`, `nautilus_trader 1.221.0`, `hftbacktest 2.4.4`, `mlflow 3.19.0`, `pypfopt 1.6.0`, `ruptures v1.1.10`, `sklearn 1.10.0`. `vectorbt 1.2.3` & `pysr 2.7.3`+Julia `1.13.5` installed in `py311_quant` (`>20s` cold probe). | `freqtrade` (`ModuleNotFoundError`); `cryptofeed` (MSVC 14.0+ Build Tools); `rdagent` (no Ollama/LLM key). |
+| XGBoost CUDA | `VERIFIED` | RTX 3050 6 GB (`6,001 MiB` free, driver `610.91`). Crossover (synthetic): `20k` CPU wins (`0.66×`), `100k` CPU wins (`0.81×`), `250k` CUDA wins (`1.13×`). | — |
+| Complete GPU acceleration | `PARTIAL` | `torch 2.15.0+cpu` installed (`cuda_available=False`). | Optional CUDA PyTorch env & real-data CatBoost/LightGBM/Whisper benchmarks. |
+| RAM measurement | `VERIFIED` | `RAM 3.77 / 15.23 GB free`, `Commit 11.09 GB free`, `Pagefile 15,872 MB`, `C: 89.28 GB`, `E: 33.30 GB`. | — |
+| RAM optimization | `NOT_FULLY_VERIFIED` | Bulk SQLite reads & bounded worker pools active. | Before-and-after workload-matched private-memory benchmark. |
+| Market expansion | `IN_PROGRESS` | `7,183` Spot/Futures (`8/9` exchanges) + `1,684` live Deribit Options (`952` BTC + `732` ETH) = `8,867` total venue instruments (`7,205` pure Crypto F&O incl. options). | Retry `OKX_SWAP`; add BingX/Kraken/Deribit Futures/Coinbase/dYdX. |
+| Independent strategy validation | `INCOMPLETE` | `C08_XRP_PROB_TOP5` (`n=27`, `1x PF=2.309`, `2x PF=2.010`, `3x PF=1.750`) remains exploratory only. | Complete protected holdouts & multiple-testing correction (`n >= 100`). |
+| Prospective validation | `IN_PROGRESS` | `shadow_live_worker_v1` `PID=16324`, `hb=80`, `cycle=84`, `ALIVE_CONTINUOUS`, `8` campaigns (`C01–C08`), `1` `POSITION_OPEN`, `19` `ENTRY_PENDING`, `0` closed. | Elapsed market time for genuine closed outcomes (`30/60/100+`). |
+| Real-account readiness | `LEVEL 2` | `38 passed in 31.55s` (12 suites). Next.js `29/29` pages. Electron Setup (`5FCF02A5...`) & Portable (`B060EF0B...`) built `27-12-2026`. | Operator Electron install + `1366×768`/`1920×1080` + 20 physical `"Hey Moti"` trials + validation gates. |
