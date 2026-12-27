@@ -19,7 +19,7 @@ import urllib.request
 from app.core.universal_intelligence_engine import DB_PATH, SAFETY_LOCK
 
 DISCOVERY_VERSION = "multi-exch-discovery-v1.0.0"
-HTTP_TIMEOUT = 8.0
+HTTP_TIMEOUT = 20.0
 
 
 def _get_json(url: str, *, method: str = "GET", body: dict[str, Any] | None = None) -> Any:

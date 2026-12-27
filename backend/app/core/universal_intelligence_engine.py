@@ -179,8 +179,9 @@ def discover_eligible_universe(
     *,
     db_path: Path | str | None = None,
     include_fx_metals: bool = True,
+    include_multi_exchange: bool = True,
 ) -> list[str]:
-    """Dynamically discover ALL eligible instruments from Stage A/B SQLite + FX/Metals."""
+    """Dynamically discover ALL eligible instruments from multi-exchange registry + Stage A/B + FX/Metals."""
     p = Path(db_path or DB_PATH)
     seen: set[str] = set()
     out: list[str] = []
@@ -189,6 +190,14 @@ def discover_eligible_universe(
         conn.execute("PRAGMA busy_timeout=5000")
         try:
             tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            if include_multi_exchange and "cf_multi_exchange_instruments" in tables:
+                for (vk,) in conn.execute(
+                    "SELECT venue_key FROM cf_multi_exchange_instruments ORDER BY exchange ASC, symbol ASC"
+                ).fetchall():
+                    k = str(vk).upper()
+                    if k and k not in seen:
+                        seen.add(k)
+                        out.append(k)
             if "cf_symbol_analyses" in tables:
                 for (sym,) in conn.execute(
                     "SELECT symbol FROM cf_symbol_analyses WHERE mark_price > 0 ORDER BY COALESCE(liquidity_score, 0) DESC"

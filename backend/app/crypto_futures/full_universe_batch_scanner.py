@@ -100,17 +100,27 @@ def ensure_scanner_schema(conn: sqlite3.Connection) -> None:
 
 
 def classify_instrument_category(symbol: str) -> str:
-    s = symbol.upper()
+    raw = symbol.upper()
+    # Support canonical venue_key format: EXCHANGE:MARKET_TYPE:SYMBOL
+    if raw.count(":") >= 2:
+        _ex, mtype, sym_part = raw.split(":", 2)
+        if mtype == "SPOT":
+            return "CRYPTO SPOT"
+        if mtype == "OPTION":
+            return "CRYPTO OPTIONS"
+        s = sym_part
+    else:
+        s = raw
     if s in _FOREX_SYMS:
         return "FOREX"
     if s in _METAL_SYMS:
         return "METALS"
-    base = s.replace("USDT", "").replace("USDC", "").replace("BUSD", "")
+    base = s.replace("USDT", "").replace("USDC", "").replace("BUSD", "").replace("-USD", "").replace("_USDT", "")
     if base in _COMMODITY_PREFIXES:
         return "COMMODITIES"
     if base in _EQUITY_PREFIXES or base.startswith("SKHYNIX"):
         return "STOCKS"
-    if s.endswith(("USDT", "USDC", "BUSD")):
+    if s.endswith(("USDT", "USDC", "BUSD", "-USD", "USDTM", "USDM", "USD")):
         return "CRYPTO FUTURES"
     return "OTHER"
 
@@ -268,7 +278,12 @@ def run_next_batch(
         b_ok = b_closed = b_unavail = b_wait = 0
         for sym in batch:
             mcat = classify_instrument_category(sym)
-            info = bmap.get(sym)
+            # Strict venue isolation: NEVER substitute Binance data for Bybit/Bitget/KuCoin/Hyperliquid!
+            if sym.count(":") >= 2:
+                ex_name, _mt, raw_sym = sym.split(":", 2)
+                info = bmap.get(raw_sym) if ex_name == "BINANCE" else None
+            else:
+                info = bmap.get(sym)
             if mcat in ("FOREX", "METALS") and (not info or not info.get("mark_price")):
                 if fx_closed:
                     b_closed += 1
