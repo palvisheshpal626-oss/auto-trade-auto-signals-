@@ -340,8 +340,8 @@ def compute_readiness_matrix(db_path: Path | None = None) -> dict[str, Any]:
             3,
             "Independently validated positive expectancy (n >= 100, purged OOS)",
             "IN_PROGRESS",
-            "Best exploratory candidate C08_XRP_PROB_TOP5 has n=27 (1x PF=2.309, 2x PF=2.010, 3x PF=1.750); below n>=100 certification floor.",
-            "Requires larger sample / protected holdout validation with multiple-testing correction.",
+            "8/8 Stage B rules FAILED purged OOS (best: MEAN_REVERSION_SHORT n=497, PF_1x=1.022, PF_2x=0.825, exp=+2.00bps, DD=-35.09%). Exploratory C08_XRP_PROB_TOP5 n=27 (1x PF=2.309, <100 floor).",
+            "Requires genuinely positive expectancy strategy (PF>=1.50, PF_2x>=1.10, n>=100) before manual promotion.",
         ),
         _gate(
             "L3-02",

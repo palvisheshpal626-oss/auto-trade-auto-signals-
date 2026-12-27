@@ -42,7 +42,7 @@
 | `L2-02` | 2 | `PASS` | Continuous shadow supervisor heartbeat active | `heartbeats=84`, `cycle=88`, `pid=16884`, `age_sec=99.6` |
 | `L2-03` | 2 | `PASS` | Probability model artifacts present (purged 48h TB) | `tb48_prob_metrics_v1.json`: `10` LONG/SHORT models across 5 symbols |
 | `L2-04` | 2 | `PASS` | Shadow paper position pipeline active | `ENTRY_PENDING: 22`, `POSITION_OPEN: 1`, `closed: 0` |
-| `L3-01` | 3 | `IN_PROGRESS` | Independently validated positive expectancy (`n >= 100`) | `C08_XRP_PROB_TOP5`: `n=27`, `1x PF=2.309`, `2x PF=2.010`, `3x PF=1.750` |
+| `L3-01` | 3 | `IN_PROGRESS` | Independently validated positive expectancy (`n >= 100`) | **8/8 Stage B rules FAILED purged OOS** (`stage_b_8strat_oos_validation_v1.json`; best: `MEAN_REVERSION_SHORT` `n=497`, `PF_1x=1.022`, `PF_2x=0.825`, `exp=+2.00bps`, `DD=-35.09%`). Exploratory `C08_XRP_PROB_TOP5`: `n=27`, `1x PF=2.309`. |
 | `L3-02` | 3 | `PARTIAL` | Independent positive Brier Skill Score | Raw exploratory XRP net_pos `BSS=+0.02113` (`n=27`) |
 | `L4-01` | 4 | `ELAPSED_TIME_REQUIRED` | Minimum prospective closed shadow trades (`30/60/100+`) | `closed_positions=0`, `open_or_pending=23` |
 | `L5-01` | 5 | `OPERATOR_REQUIRED` | Desktop Electron installer built & operator-installed | Setup & Portable EXEs exist (`27-12-2026`); install & `1366×768`/`1920×1080` visual check required |

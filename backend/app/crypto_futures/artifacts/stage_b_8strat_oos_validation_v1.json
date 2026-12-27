@@ -1,0 +1,773 @@
+{
+  "artifact_version": "stage-b-8strat-oos-v1.0.0",
+  "generated_at_utc": "2026-12-27T05:28:39.178709+00:00",
+  "source_dataset": "data/duckdb/research.duckdb:cf_candles:H1",
+  "symbols": [
+    "BTCUSDT",
+    "ETHUSDT",
+    "SOLUSDT",
+    "XRPUSDT",
+    "BNBUSDT"
+  ],
+  "split_protocol": "60% IS / 48-bar purge+embargo / 40% protected OOS",
+  "execution_model": "next-bar open entry, conservative SL-before-TP, max 48h hold, non-overlapping",
+  "cost_model": "1x=20bps RT, 2x=40bps RT",
+  "gate_criteria": "n>=100 AND PF_1x>=1.50 AND exp_bps>0 AND PF_2x>=1.10",
+  "validated_count": 0,
+  "validated_strategies": [],
+  "strategies": {
+    "TREND_CONTINUATION_SHORT": {
+      "passes_oos_gate": false,
+      "rejection_reason": "OOS_FAILED: n=628, WR=33.44%, PF_1x=0.993, PF_2x=0.815, exp_bps=-0.71",
+      "is_1x_20bps": {
+        "n_trades": 923,
+        "wins": 289,
+        "losses": 634,
+        "timeouts": 60,
+        "economic_win_rate_pct": 31.31,
+        "net_expectancy_bps": -26.61,
+        "profit_factor": 0.778,
+        "cumulative_return_pct": -93.51,
+        "max_drawdown_pct": -93.47
+      },
+      "oos_1x_20bps": {
+        "n_trades": 628,
+        "wins": 210,
+        "losses": 418,
+        "timeouts": 45,
+        "economic_win_rate_pct": 33.44,
+        "net_expectancy_bps": -0.71,
+        "profit_factor": 0.993,
+        "cumulative_return_pct": -19.2,
+        "max_drawdown_pct": -49.61
+      },
+      "oos_2x_40bps": {
+        "n_trades": 628,
+        "wins": 208,
+        "losses": 420,
+        "timeouts": 45,
+        "economic_win_rate_pct": 33.12,
+        "net_expectancy_bps": -20.71,
+        "profit_factor": 0.815,
+        "cumulative_return_pct": -77.04,
+        "max_drawdown_pct": -77.42
+      },
+      "per_symbol_oos_1x": {
+        "BTCUSDT": {
+          "n_trades": 108,
+          "wins": 38,
+          "losses": 70,
+          "timeouts": 9,
+          "economic_win_rate_pct": 35.19,
+          "net_expectancy_bps": 6.66,
+          "profit_factor": 1.076,
+          "cumulative_return_pct": 4.6,
+          "max_drawdown_pct": -17.58
+        },
+        "ETHUSDT": {
+          "n_trades": 121,
+          "wins": 36,
+          "losses": 85,
+          "timeouts": 7,
+          "economic_win_rate_pct": 29.75,
+          "net_expectancy_bps": -18.0,
+          "profit_factor": 0.835,
+          "cumulative_return_pct": -22.14,
+          "max_drawdown_pct": -41.23
+        },
+        "SOLUSDT": {
+          "n_trades": 129,
+          "wins": 42,
+          "losses": 87,
+          "timeouts": 9,
+          "economic_win_rate_pct": 32.56,
+          "net_expectancy_bps": -4.22,
+          "profit_factor": 0.963,
+          "cumulative_return_pct": -9.27,
+          "max_drawdown_pct": -32.7
+        },
+        "XRPUSDT": {
+          "n_trades": 155,
+          "wins": 57,
+          "losses": 98,
+          "timeouts": 11,
+          "economic_win_rate_pct": 36.77,
+          "net_expectancy_bps": 12.61,
+          "profit_factor": 1.132,
+          "cumulative_return_pct": 16.5,
+          "max_drawdown_pct": -27.2
+        },
+        "BNBUSDT": {
+          "n_trades": 115,
+          "wins": 37,
+          "losses": 78,
+          "timeouts": 9,
+          "economic_win_rate_pct": 32.17,
+          "net_expectancy_bps": -3.46,
+          "profit_factor": 0.96,
+          "cumulative_return_pct": -6.14,
+          "max_drawdown_pct": -25.62
+        }
+      }
+    },
+    "TREND_CONTINUATION_LONG": {
+      "passes_oos_gate": false,
+      "rejection_reason": "OOS_FAILED: n=541, WR=28.1%, PF_1x=0.671, PF_2x=0.539, exp_bps=-33.43",
+      "is_1x_20bps": {
+        "n_trades": 892,
+        "wins": 285,
+        "losses": 607,
+        "timeouts": 46,
+        "economic_win_rate_pct": 31.95,
+        "net_expectancy_bps": -27.9,
+        "profit_factor": 0.748,
+        "cumulative_return_pct": -93.24,
+        "max_drawdown_pct": -93.39
+      },
+      "oos_1x_20bps": {
+        "n_trades": 541,
+        "wins": 152,
+        "losses": 389,
+        "timeouts": 43,
+        "economic_win_rate_pct": 28.1,
+        "net_expectancy_bps": -33.43,
+        "profit_factor": 0.671,
+        "cumulative_return_pct": -85.23,
+        "max_drawdown_pct": -86.31
+      },
+      "oos_2x_40bps": {
+        "n_trades": 541,
+        "wins": 148,
+        "losses": 393,
+        "timeouts": 43,
+        "economic_win_rate_pct": 27.36,
+        "net_expectancy_bps": -53.43,
+        "profit_factor": 0.539,
+        "cumulative_return_pct": -95.02,
+        "max_drawdown_pct": -95.25
+      },
+      "per_symbol_oos_1x": {
+        "BTCUSDT": {
+          "n_trades": 103,
+          "wins": 27,
+          "losses": 76,
+          "timeouts": 12,
+          "economic_win_rate_pct": 26.21,
+          "net_expectancy_bps": -43.38,
+          "profit_factor": 0.525,
+          "cumulative_return_pct": -36.79,
+          "max_drawdown_pct": -39.7
+        },
+        "ETHUSDT": {
+          "n_trades": 115,
+          "wins": 29,
+          "losses": 86,
+          "timeouts": 10,
+          "economic_win_rate_pct": 25.22,
+          "net_expectancy_bps": -47.06,
+          "profit_factor": 0.548,
+          "cumulative_return_pct": -42.87,
+          "max_drawdown_pct": -43.7
+        },
+        "SOLUSDT": {
+          "n_trades": 109,
+          "wins": 32,
+          "losses": 77,
+          "timeouts": 9,
+          "economic_win_rate_pct": 29.36,
+          "net_expectancy_bps": -32.52,
+          "profit_factor": 0.712,
+          "cumulative_return_pct": -31.63,
+          "max_drawdown_pct": -37.77
+        },
+        "XRPUSDT": {
+          "n_trades": 105,
+          "wins": 31,
+          "losses": 74,
+          "timeouts": 5,
+          "economic_win_rate_pct": 29.52,
+          "net_expectancy_bps": -23.47,
+          "profit_factor": 0.798,
+          "cumulative_return_pct": -24.45,
+          "max_drawdown_pct": -33.84
+        },
+        "BNBUSDT": {
+          "n_trades": 109,
+          "wins": 33,
+          "losses": 76,
+          "timeouts": 7,
+          "economic_win_rate_pct": 30.28,
+          "net_expectancy_bps": -20.17,
+          "profit_factor": 0.757,
+          "cumulative_return_pct": -20.84,
+          "max_drawdown_pct": -23.75
+        }
+      }
+    },
+    "PULLBACK_LONG": {
+      "passes_oos_gate": false,
+      "rejection_reason": "OOS_FAILED: n=359, WR=30.64%, PF_1x=0.804, PF_2x=0.636, exp_bps=-17.42",
+      "is_1x_20bps": {
+        "n_trades": 538,
+        "wins": 197,
+        "losses": 341,
+        "timeouts": 23,
+        "economic_win_rate_pct": 36.62,
+        "net_expectancy_bps": -0.92,
+        "profit_factor": 0.99,
+        "cumulative_return_pct": -15.09,
+        "max_drawdown_pct": -35.67
+      },
+      "oos_1x_20bps": {
+        "n_trades": 359,
+        "wins": 110,
+        "losses": 249,
+        "timeouts": 25,
+        "economic_win_rate_pct": 30.64,
+        "net_expectancy_bps": -17.42,
+        "profit_factor": 0.804,
+        "cumulative_return_pct": -49.5,
+        "max_drawdown_pct": -55.79
+      },
+      "oos_2x_40bps": {
+        "n_trades": 359,
+        "wins": 107,
+        "losses": 252,
+        "timeouts": 25,
+        "economic_win_rate_pct": 29.81,
+        "net_expectancy_bps": -37.42,
+        "profit_factor": 0.636,
+        "cumulative_return_pct": -75.42,
+        "max_drawdown_pct": -78.14
+      },
+      "per_symbol_oos_1x": {
+        "BTCUSDT": {
+          "n_trades": 72,
+          "wins": 27,
+          "losses": 45,
+          "timeouts": 7,
+          "economic_win_rate_pct": 37.5,
+          "net_expectancy_bps": 6.11,
+          "profit_factor": 1.087,
+          "cumulative_return_pct": 3.55,
+          "max_drawdown_pct": -14.06
+        },
+        "ETHUSDT": {
+          "n_trades": 78,
+          "wins": 19,
+          "losses": 59,
+          "timeouts": 8,
+          "economic_win_rate_pct": 24.36,
+          "net_expectancy_bps": -49.42,
+          "profit_factor": 0.498,
+          "cumulative_return_pct": -32.67,
+          "max_drawdown_pct": -32.69
+        },
+        "SOLUSDT": {
+          "n_trades": 71,
+          "wins": 27,
+          "losses": 44,
+          "timeouts": 5,
+          "economic_win_rate_pct": 38.03,
+          "net_expectancy_bps": 15.55,
+          "profit_factor": 1.172,
+          "cumulative_return_pct": 9.7,
+          "max_drawdown_pct": -9.97
+        },
+        "XRPUSDT": {
+          "n_trades": 66,
+          "wins": 17,
+          "losses": 49,
+          "timeouts": 2,
+          "economic_win_rate_pct": 25.76,
+          "net_expectancy_bps": -29.37,
+          "profit_factor": 0.714,
+          "cumulative_return_pct": -18.67,
+          "max_drawdown_pct": -25.35
+        },
+        "BNBUSDT": {
+          "n_trades": 72,
+          "wins": 20,
+          "losses": 52,
+          "timeouts": 3,
+          "economic_win_rate_pct": 27.78,
+          "net_expectancy_bps": -27.84,
+          "profit_factor": 0.661,
+          "cumulative_return_pct": -18.81,
+          "max_drawdown_pct": -26.22
+        }
+      }
+    },
+    "PULLBACK_SHORT": {
+      "passes_oos_gate": false,
+      "rejection_reason": "OOS_FAILED: n=404, WR=31.19%, PF_1x=0.828, PF_2x=0.658, exp_bps=-15.51",
+      "is_1x_20bps": {
+        "n_trades": 536,
+        "wins": 153,
+        "losses": 383,
+        "timeouts": 23,
+        "economic_win_rate_pct": 28.54,
+        "net_expectancy_bps": -25.34,
+        "profit_factor": 0.754,
+        "cumulative_return_pct": -77.0,
+        "max_drawdown_pct": -77.04
+      },
+      "oos_1x_20bps": {
+        "n_trades": 404,
+        "wins": 126,
+        "losses": 278,
+        "timeouts": 22,
+        "economic_win_rate_pct": 31.19,
+        "net_expectancy_bps": -15.51,
+        "profit_factor": 0.828,
+        "cumulative_return_pct": -50.13,
+        "max_drawdown_pct": -55.33
+      },
+      "oos_2x_40bps": {
+        "n_trades": 404,
+        "wins": 124,
+        "losses": 280,
+        "timeouts": 22,
+        "economic_win_rate_pct": 30.69,
+        "net_expectancy_bps": -35.51,
+        "profit_factor": 0.658,
+        "cumulative_return_pct": -77.82,
+        "max_drawdown_pct": -79.16
+      },
+      "per_symbol_oos_1x": {
+        "BTCUSDT": {
+          "n_trades": 78,
+          "wins": 26,
+          "losses": 52,
+          "timeouts": 6,
+          "economic_win_rate_pct": 33.33,
+          "net_expectancy_bps": -11.22,
+          "profit_factor": 0.856,
+          "cumulative_return_pct": -9.29,
+          "max_drawdown_pct": -21.51
+        },
+        "ETHUSDT": {
+          "n_trades": 84,
+          "wins": 20,
+          "losses": 64,
+          "timeouts": 4,
+          "economic_win_rate_pct": 23.81,
+          "net_expectancy_bps": -37.29,
+          "profit_factor": 0.624,
+          "cumulative_return_pct": -27.86,
+          "max_drawdown_pct": -37.37
+        },
+        "SOLUSDT": {
+          "n_trades": 74,
+          "wins": 20,
+          "losses": 54,
+          "timeouts": 4,
+          "economic_win_rate_pct": 27.03,
+          "net_expectancy_bps": -30.1,
+          "profit_factor": 0.717,
+          "cumulative_return_pct": -21.2,
+          "max_drawdown_pct": -21.84
+        },
+        "XRPUSDT": {
+          "n_trades": 94,
+          "wins": 37,
+          "losses": 57,
+          "timeouts": 4,
+          "economic_win_rate_pct": 39.36,
+          "net_expectancy_bps": 11.14,
+          "profit_factor": 1.129,
+          "cumulative_return_pct": 8.89,
+          "max_drawdown_pct": -16.18
+        },
+        "BNBUSDT": {
+          "n_trades": 74,
+          "wins": 23,
+          "losses": 51,
+          "timeouts": 4,
+          "economic_win_rate_pct": 31.08,
+          "net_expectancy_bps": -14.6,
+          "profit_factor": 0.819,
+          "cumulative_return_pct": -11.18,
+          "max_drawdown_pct": -20.56
+        }
+      }
+    },
+    "MEAN_REVERSION_LONG": {
+      "passes_oos_gate": false,
+      "rejection_reason": "OOS_FAILED: n=546, WR=30.77%, PF_1x=0.682, PF_2x=0.557, exp_bps=-35.12",
+      "is_1x_20bps": {
+        "n_trades": 744,
+        "wins": 233,
+        "losses": 511,
+        "timeouts": 67,
+        "economic_win_rate_pct": 31.32,
+        "net_expectancy_bps": -27.3,
+        "profit_factor": 0.771,
+        "cumulative_return_pct": -89.58,
+        "max_drawdown_pct": -89.84
+      },
+      "oos_1x_20bps": {
+        "n_trades": 546,
+        "wins": 168,
+        "losses": 378,
+        "timeouts": 40,
+        "economic_win_rate_pct": 30.77,
+        "net_expectancy_bps": -35.12,
+        "profit_factor": 0.682,
+        "cumulative_return_pct": -86.96,
+        "max_drawdown_pct": -88.72
+      },
+      "oos_2x_40bps": {
+        "n_trades": 546,
+        "wins": 165,
+        "losses": 381,
+        "timeouts": 40,
+        "economic_win_rate_pct": 30.22,
+        "net_expectancy_bps": -55.12,
+        "profit_factor": 0.557,
+        "cumulative_return_pct": -95.65,
+        "max_drawdown_pct": -95.87
+      },
+      "per_symbol_oos_1x": {
+        "BTCUSDT": {
+          "n_trades": 118,
+          "wins": 38,
+          "losses": 80,
+          "timeouts": 10,
+          "economic_win_rate_pct": 32.2,
+          "net_expectancy_bps": -29.89,
+          "profit_factor": 0.687,
+          "cumulative_return_pct": -31.12,
+          "max_drawdown_pct": -38.95
+        },
+        "ETHUSDT": {
+          "n_trades": 103,
+          "wins": 28,
+          "losses": 75,
+          "timeouts": 6,
+          "economic_win_rate_pct": 27.18,
+          "net_expectancy_bps": -45.6,
+          "profit_factor": 0.628,
+          "cumulative_return_pct": -39.06,
+          "max_drawdown_pct": -42.89
+        },
+        "SOLUSDT": {
+          "n_trades": 106,
+          "wins": 34,
+          "losses": 72,
+          "timeouts": 8,
+          "economic_win_rate_pct": 32.08,
+          "net_expectancy_bps": -33.7,
+          "profit_factor": 0.726,
+          "cumulative_return_pct": -32.07,
+          "max_drawdown_pct": -32.7
+        },
+        "XRPUSDT": {
+          "n_trades": 111,
+          "wins": 32,
+          "losses": 79,
+          "timeouts": 7,
+          "economic_win_rate_pct": 28.83,
+          "net_expectancy_bps": -40.95,
+          "profit_factor": 0.652,
+          "cumulative_return_pct": -38.12,
+          "max_drawdown_pct": -41.86
+        },
+        "BNBUSDT": {
+          "n_trades": 108,
+          "wins": 36,
+          "losses": 72,
+          "timeouts": 9,
+          "economic_win_rate_pct": 33.33,
+          "net_expectancy_bps": -26.24,
+          "profit_factor": 0.724,
+          "cumulative_return_pct": -26.08,
+          "max_drawdown_pct": -30.55
+        }
+      }
+    },
+    "MEAN_REVERSION_SHORT": {
+      "passes_oos_gate": false,
+      "rejection_reason": "OOS_FAILED: n=497, WR=34.81%, PF_1x=1.022, PF_2x=0.825, exp_bps=2.0",
+      "is_1x_20bps": {
+        "n_trades": 797,
+        "wins": 236,
+        "losses": 561,
+        "timeouts": 45,
+        "economic_win_rate_pct": 29.61,
+        "net_expectancy_bps": -28.07,
+        "profit_factor": 0.74,
+        "cumulative_return_pct": -91.07,
+        "max_drawdown_pct": -91.08
+      },
+      "oos_1x_20bps": {
+        "n_trades": 497,
+        "wins": 173,
+        "losses": 324,
+        "timeouts": 18,
+        "economic_win_rate_pct": 34.81,
+        "net_expectancy_bps": 2.0,
+        "profit_factor": 1.022,
+        "cumulative_return_pct": -0.36,
+        "max_drawdown_pct": -35.09
+      },
+      "oos_2x_40bps": {
+        "n_trades": 497,
+        "wins": 172,
+        "losses": 325,
+        "timeouts": 18,
+        "economic_win_rate_pct": 34.61,
+        "net_expectancy_bps": -18.0,
+        "profit_factor": 0.825,
+        "cumulative_return_pct": -63.17,
+        "max_drawdown_pct": -65.96
+      },
+      "per_symbol_oos_1x": {
+        "BTCUSDT": {
+          "n_trades": 90,
+          "wins": 35,
+          "losses": 55,
+          "timeouts": 7,
+          "economic_win_rate_pct": 38.89,
+          "net_expectancy_bps": 15.08,
+          "profit_factor": 1.211,
+          "cumulative_return_pct": 12.92,
+          "max_drawdown_pct": -17.38
+        },
+        "ETHUSDT": {
+          "n_trades": 109,
+          "wins": 39,
+          "losses": 70,
+          "timeouts": 2,
+          "economic_win_rate_pct": 35.78,
+          "net_expectancy_bps": 7.78,
+          "profit_factor": 1.089,
+          "cumulative_return_pct": 6.46,
+          "max_drawdown_pct": -22.71
+        },
+        "SOLUSDT": {
+          "n_trades": 95,
+          "wins": 27,
+          "losses": 68,
+          "timeouts": 2,
+          "economic_win_rate_pct": 28.42,
+          "net_expectancy_bps": -19.69,
+          "profit_factor": 0.823,
+          "cumulative_return_pct": -19.09,
+          "max_drawdown_pct": -30.34
+        },
+        "XRPUSDT": {
+          "n_trades": 101,
+          "wins": 40,
+          "losses": 61,
+          "timeouts": 4,
+          "economic_win_rate_pct": 39.6,
+          "net_expectancy_bps": 23.36,
+          "profit_factor": 1.241,
+          "cumulative_return_pct": 22.91,
+          "max_drawdown_pct": -19.39
+        },
+        "BNBUSDT": {
+          "n_trades": 102,
+          "wins": 32,
+          "losses": 70,
+          "timeouts": 3,
+          "economic_win_rate_pct": 31.37,
+          "net_expectancy_bps": -16.65,
+          "profit_factor": 0.794,
+          "cumulative_return_pct": -16.65,
+          "max_drawdown_pct": -27.76
+        }
+      }
+    },
+    "BREAKOUT_SHORT": {
+      "passes_oos_gate": false,
+      "rejection_reason": "OOS_FAILED: n=625, WR=32.48%, PF_1x=0.824, PF_2x=0.666, exp_bps=-17.26",
+      "is_1x_20bps": {
+        "n_trades": 923,
+        "wins": 285,
+        "losses": 638,
+        "timeouts": 49,
+        "economic_win_rate_pct": 30.88,
+        "net_expectancy_bps": -25.4,
+        "profit_factor": 0.774,
+        "cumulative_return_pct": -92.45,
+        "max_drawdown_pct": -92.58
+      },
+      "oos_1x_20bps": {
+        "n_trades": 625,
+        "wins": 203,
+        "losses": 422,
+        "timeouts": 38,
+        "economic_win_rate_pct": 32.48,
+        "net_expectancy_bps": -17.26,
+        "profit_factor": 0.824,
+        "cumulative_return_pct": -70.16,
+        "max_drawdown_pct": -70.08
+      },
+      "oos_2x_40bps": {
+        "n_trades": 625,
+        "wins": 196,
+        "losses": 429,
+        "timeouts": 38,
+        "economic_win_rate_pct": 31.36,
+        "net_expectancy_bps": -37.26,
+        "profit_factor": 0.666,
+        "cumulative_return_pct": -91.48,
+        "max_drawdown_pct": -91.41
+      },
+      "per_symbol_oos_1x": {
+        "BTCUSDT": {
+          "n_trades": 136,
+          "wins": 42,
+          "losses": 94,
+          "timeouts": 7,
+          "economic_win_rate_pct": 30.88,
+          "net_expectancy_bps": -26.5,
+          "profit_factor": 0.714,
+          "cumulative_return_pct": -31.85,
+          "max_drawdown_pct": -32.71
+        },
+        "ETHUSDT": {
+          "n_trades": 118,
+          "wins": 40,
+          "losses": 78,
+          "timeouts": 9,
+          "economic_win_rate_pct": 33.9,
+          "net_expectancy_bps": -7.43,
+          "profit_factor": 0.923,
+          "cumulative_return_pct": -10.85,
+          "max_drawdown_pct": -25.83
+        },
+        "SOLUSDT": {
+          "n_trades": 118,
+          "wins": 41,
+          "losses": 77,
+          "timeouts": 6,
+          "economic_win_rate_pct": 34.75,
+          "net_expectancy_bps": -10.1,
+          "profit_factor": 0.907,
+          "cumulative_return_pct": -14.04,
+          "max_drawdown_pct": -29.43
+        },
+        "XRPUSDT": {
+          "n_trades": 132,
+          "wins": 42,
+          "losses": 90,
+          "timeouts": 8,
+          "economic_win_rate_pct": 31.82,
+          "net_expectancy_bps": -18.68,
+          "profit_factor": 0.818,
+          "cumulative_return_pct": -24.09,
+          "max_drawdown_pct": -30.65
+        },
+        "BNBUSDT": {
+          "n_trades": 121,
+          "wins": 38,
+          "losses": 83,
+          "timeouts": 8,
+          "economic_win_rate_pct": 31.4,
+          "net_expectancy_bps": -21.91,
+          "profit_factor": 0.756,
+          "cumulative_return_pct": -24.74,
+          "max_drawdown_pct": -28.86
+        }
+      }
+    },
+    "BREAKOUT_LONG": {
+      "passes_oos_gate": false,
+      "rejection_reason": "OOS_FAILED: n=549, WR=34.24%, PF_1x=0.943, PF_2x=0.752, exp_bps=-4.95",
+      "is_1x_20bps": {
+        "n_trades": 914,
+        "wins": 306,
+        "losses": 608,
+        "timeouts": 38,
+        "economic_win_rate_pct": 33.48,
+        "net_expectancy_bps": -13.48,
+        "profit_factor": 0.867,
+        "cumulative_return_pct": -76.16,
+        "max_drawdown_pct": -76.67
+      },
+      "oos_1x_20bps": {
+        "n_trades": 549,
+        "wins": 188,
+        "losses": 361,
+        "timeouts": 29,
+        "economic_win_rate_pct": 34.24,
+        "net_expectancy_bps": -4.95,
+        "profit_factor": 0.943,
+        "cumulative_return_pct": -31.0,
+        "max_drawdown_pct": -38.47
+      },
+      "oos_2x_40bps": {
+        "n_trades": 549,
+        "wins": 185,
+        "losses": 364,
+        "timeouts": 29,
+        "economic_win_rate_pct": 33.7,
+        "net_expectancy_bps": -24.95,
+        "profit_factor": 0.752,
+        "cumulative_return_pct": -77.03,
+        "max_drawdown_pct": -77.63
+      },
+      "per_symbol_oos_1x": {
+        "BTCUSDT": {
+          "n_trades": 104,
+          "wins": 35,
+          "losses": 69,
+          "timeouts": 9,
+          "economic_win_rate_pct": 33.65,
+          "net_expectancy_bps": -8.81,
+          "profit_factor": 0.883,
+          "cumulative_return_pct": -9.91,
+          "max_drawdown_pct": -19.83
+        },
+        "ETHUSDT": {
+          "n_trades": 111,
+          "wins": 38,
+          "losses": 73,
+          "timeouts": 4,
+          "economic_win_rate_pct": 34.23,
+          "net_expectancy_bps": -6.74,
+          "profit_factor": 0.925,
+          "cumulative_return_pct": -9.07,
+          "max_drawdown_pct": -19.54
+        },
+        "SOLUSDT": {
+          "n_trades": 110,
+          "wins": 39,
+          "losses": 71,
+          "timeouts": 5,
+          "economic_win_rate_pct": 35.45,
+          "net_expectancy_bps": 5.59,
+          "profit_factor": 1.058,
+          "cumulative_return_pct": 3.56,
+          "max_drawdown_pct": -28.38
+        },
+        "XRPUSDT": {
+          "n_trades": 109,
+          "wins": 37,
+          "losses": 72,
+          "timeouts": 4,
+          "economic_win_rate_pct": 33.94,
+          "net_expectancy_bps": -10.17,
+          "profit_factor": 0.9,
+          "cumulative_return_pct": -12.77,
+          "max_drawdown_pct": -17.46
+        },
+        "BNBUSDT": {
+          "n_trades": 115,
+          "wins": 39,
+          "losses": 76,
+          "timeouts": 7,
+          "economic_win_rate_pct": 33.91,
+          "net_expectancy_bps": -4.84,
+          "profit_factor": 0.934,
+          "cumulative_return_pct": -6.75,
+          "max_drawdown_pct": -18.53
+        }
+      }
+    }
+  },
+  "sha256": "43ad8907d2860c00854dda511139a3b703ef55483787252f339d1411214104f7"
+}
