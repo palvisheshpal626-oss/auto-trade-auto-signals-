@@ -14,7 +14,11 @@ import threading
 import time
 from typing import Any
 
-from app.core.universal_intelligence_engine import SAFETY_LOCK, resolve_single_authoritative_signal
+from app.core.universal_intelligence_engine import (
+    SAFETY_LOCK,
+    discover_eligible_universe,
+    resolve_single_authoritative_signal,
+)
 
 MAX_FOREGROUND_WAIT_SECONDS = 120
 SEARCH_ENGINE_VERSION = "instant-search-v1.0.0"
@@ -99,7 +103,8 @@ class InstantOpportunitySearchEngine:
         now = time.monotonic() if now_mono is None else float(now_mono)
 
         if candidates is None:
-            raw_list = [resolve_single_authoritative_signal(sym) for sym in DEFAULT_SEARCH_UNIVERSE]
+            dyn_syms = discover_eligible_universe()
+            raw_list = [resolve_single_authoritative_signal(sym) for sym in dyn_syms[:120]]
         else:
             raw_list = list(candidates)
 

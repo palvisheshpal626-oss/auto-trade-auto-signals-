@@ -162,16 +162,73 @@ _CORE_CAPABILITIES: list[dict[str, Any]] = [
 ]
 
 
+def _is_fx_metals_market_closed(now_utc: datetime | None = None) -> bool:
+    """Standard OTC Forex / Spot Metals weekend closure: Fri 22:00 UTC -> Sun 22:00 UTC."""
+    dt = now_utc or datetime.now(UTC)
+    wd = dt.weekday()  # Mon=0 .. Fri=4, Sat=5, Sun=6
+    if wd == 5:
+        return True
+    if wd == 4 and dt.hour >= 22:
+        return True
+    if wd == 6 and dt.hour < 22:
+        return True
+    return False
+
+
+def discover_eligible_universe(
+    *,
+    db_path: Path | str | None = None,
+    include_fx_metals: bool = True,
+) -> list[str]:
+    """Dynamically discover ALL eligible instruments from Stage A/B SQLite + FX/Metals."""
+    p = Path(db_path or DB_PATH)
+    seen: set[str] = set()
+    out: list[str] = []
+    if p.exists():
+        conn = sqlite3.connect(f"file:{p}?mode=ro", uri=True, timeout=5.0)
+        conn.execute("PRAGMA busy_timeout=5000")
+        try:
+            tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
+            if "cf_symbol_analyses" in tables:
+                for (sym,) in conn.execute(
+                    "SELECT symbol FROM cf_symbol_analyses WHERE mark_price > 0 ORDER BY COALESCE(liquidity_score, 0) DESC"
+                ).fetchall():
+                    s = str(sym).upper()
+                    if s and s not in seen:
+                        seen.add(s)
+                        out.append(s)
+            if "cf_stage_a_quotes" in tables:
+                for (sym,) in conn.execute(
+                    "SELECT symbol FROM cf_stage_a_quotes WHERE mark_price > 0 ORDER BY COALESCE(quote_volume_24h, 0) DESC"
+                ).fetchall():
+                    s = str(sym).upper()
+                    if s and s not in seen:
+                        seen.add(s)
+                        out.append(s)
+        finally:
+            conn.close()
+    if include_fx_metals:
+        for s in ("EURUSD", "GBPUSD", "USDJPY", "XAUUSD"):
+            if s not in seen:
+                seen.add(s)
+                out.append(s)
+    return out
+
+
 def get_capability_registry() -> dict[str, Any]:
-    """Return honest capability utilization registry verified against disk."""
+    """Return recursive, disk-verified capability utilization registry covering ALL project modules."""
     caps = []
+    seen_files: set[str] = set()
     live_integrated = 0
     isolated_ok = 0
     blocked = 0
+    discovered_extra = 0
+
     for c in _CORE_CAPABILITIES:
         item = dict(c)
         exists = (ROOT_DIR / item["source_file"]).exists()
         item["present_on_disk"] = exists
+        seen_files.add(item["source_file"].replace("\\", "/"))
         if item["integration_status"] == "LIVE_INTEGRATED" and exists:
             live_integrated += 1
         elif item["integration_status"] == "ISOLATED_ENV_AVAILABLE" and exists:
@@ -180,22 +237,46 @@ def get_capability_registry() -> dict[str, Any]:
             blocked += 1
         caps.append(item)
 
-    core_py = len(list((ROOT_DIR / "backend/app/core").glob("*.py"))) if (ROOT_DIR / "backend/app/core").exists() else 0
-    cf_py = len(list((ROOT_DIR / "backend/app/crypto_futures").glob("*.py"))) if (ROOT_DIR / "backend/app/crypto_futures").exists() else 0
-    api_py = len(list((ROOT_DIR / "backend/app/api").glob("*.py"))) if (ROOT_DIR / "backend/app/api").exists() else 0
+    # Recursively discover ALL remaining real Python modules under core/, crypto_futures/, api/
+    scan_dirs = (
+        ("backend/app/core", "CORE_MODULE", "CANDLE_CLOSE"),
+        ("backend/app/crypto_futures", "CRYPTO_FUTURES_MODULE", "CANDLE_CLOSE"),
+        ("backend/app/api", "API_ROUTE_MODULE", "REAL_TIME"),
+    )
+    module_counts: dict[str, int] = {}
+    for rel_dir, kind, layer in scan_dirs:
+        d = ROOT_DIR / rel_dir
+        if not d.exists():
+            module_counts[rel_dir] = 0
+            continue
+        py_files = sorted(f for f in d.glob("*.py") if not f.name.startswith("__"))
+        module_counts[rel_dir] = len(py_files)
+        for f in py_files:
+            rel_path = f"{rel_dir}/{f.name}"
+            if rel_path in seen_files:
+                continue
+            seen_files.add(rel_path)
+            discovered_extra += 1
+            caps.append({
+                "capability_id": f"CAP_{f.stem.upper()}",
+                "name": f.stem.replace("_", " ").title(),
+                "source_file": rel_path,
+                "layer": layer,
+                "kind": kind,
+                "markets": ["CRYPTO_FUTURES"] if "crypto_futures" in rel_dir else ["CRYPTO_FUTURES", "FOREX", "METALS"],
+                "integration_status": "DISCOVERED_MODULE_REGISTERED",
+                "present_on_disk": True,
+            })
 
     return {
         "engine_version": UNIVERSAL_ENGINE_VERSION,
         "generated_at_utc": datetime.now(UTC).isoformat(),
-        "module_counts_on_disk": {
-            "backend_core_py": core_py,
-            "crypto_futures_py": cf_py,
-            "api_route_py": api_py,
-        },
+        "module_counts_on_disk": module_counts,
         "summary": {
             "total_registered_capabilities": len(caps),
             "live_integrated": live_integrated,
             "isolated_research_available": isolated_ok,
+            "discovered_modules_registered": discovered_extra,
             "blocked_external_dependency": blocked,
         },
         "capabilities": caps,
@@ -315,8 +396,14 @@ def resolve_single_authoritative_signal(
     )
 
     data_available = mark_price is not None and mark_price > 0
+    market_closed = market_type in ("FOREX", "METALS") and _is_fx_metals_market_closed()
     if not data_available and market_type in ("FOREX", "METALS"):
-        readiness["blocking_reason"] = "Live MT5 broker feed unavailable in read-only Universal snapshot — never fabricated."
+        if market_closed:
+            readiness["readiness_state"] = "MARKET CLOSED"
+            readiness["blocking_reason"] = "OTC Forex/Metals market closed for weekend session (Fri 22:00 - Sun 22:00 UTC) — never fabricated."
+        else:
+            readiness["readiness_state"] = "DATA UNAVAILABLE"
+            readiness["blocking_reason"] = "Live MT5 broker feed unavailable in read-only Universal snapshot — never fabricated."
 
     return {
         "engine_version": UNIVERSAL_ENGINE_VERSION,
@@ -324,6 +411,7 @@ def resolve_single_authoritative_signal(
         "market_type": market_type,
         "venue": venue,
         "data_available": data_available,
+        "market_closed": market_closed,
         "directional_outlook": direction,
         "final_decision": "WAIT",  # LEVEL 2 immutable until certified
         "opposing_conflict": conflict,
@@ -355,17 +443,18 @@ def evaluate_cross_market_universe(
     symbols: list[str] | None = None,
     *,
     db_path: Path | str | None = None,
+    max_symbols: int = 200,
 ) -> dict[str, Any]:
-    """Evaluate representative multi-market basket (Forex, Metals, Crypto Futures) through one engine."""
-    targets = symbols or [
-        "EURUSD", "GBPUSD", "USDJPY", "XAUUSD",
-        "BTCUSDT", "ETHUSDT", "XRPUSDT", "SOLUSDT", "BNBUSDT",
-    ]
+    """Evaluate the FULL dynamically discovered universe (Crypto Futures + Forex/Metals) in one pass."""
+    discovered = discover_eligible_universe(db_path=db_path)
+    targets = symbols if symbols is not None else discovered[: max(1, min(1000, int(max_symbols)))]
     results = [resolve_single_authoritative_signal(s, db_path=db_path) for s in targets]
     return {
         "engine_version": UNIVERSAL_ENGINE_VERSION,
+        "total_discovered_universe": len(discovered),
         "evaluated_count": len(results),
         "with_live_data": sum(1 for r in results if r["data_available"]),
+        "market_closed_count": sum(1 for r in results if r.get("market_closed")),
         "conflicts_resolved_to_wait": sum(1 for r in results if r["opposing_conflict"]),
         "results": results,
         "safety_lock": dict(SAFETY_LOCK),
