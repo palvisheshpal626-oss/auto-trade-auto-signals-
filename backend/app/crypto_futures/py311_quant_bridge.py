@@ -13,8 +13,11 @@ from pathlib import Path
 from typing import Any
 
 BRIDGE_VERSION = "1.0.0"
-DEFAULT_PY311 = Path(r"E:\AI tool for tr\research_envs\fincept\Scripts\python.exe")
-DEFAULT_WORKER = Path(r"E:\AI tool for tr\research_envs\quant_worker.py")
+import os
+
+_ENV_ROOT = Path(__file__).resolve().parents[3] / "research_envs"
+DEFAULT_PY311 = Path(os.getenv("QUANT_PYTHON", _ENV_ROOT / "fincept/Scripts/python.exe"))
+DEFAULT_WORKER = Path(os.getenv("QUANT_WORKER", _ENV_ROOT / "quant_worker.py"))
 
 
 class Py311QuantBridge:

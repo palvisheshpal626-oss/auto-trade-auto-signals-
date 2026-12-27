@@ -22,7 +22,7 @@ import numpy as np
 
 from app.core.universal_intelligence_engine import DB_PATH, SAFETY_LOCK
 
-ANALYZER_VERSION = "multi-exch-stage-b-v1.0.0"
+ANALYZER_VERSION = "multi-exch-stage-b-v2.0.0"
 DEFAULT_COST_BPS_RT = 20.0  # conservative 20 bps round-trip fees + slippage
 MIN_NET_RR = 1.80
 MIN_CANDLES_REQUIRED = 50
@@ -55,6 +55,7 @@ def is_tradifi_symbol(symbol: str) -> bool:
 
 
 def _connect(db_path: Path | str | None = None) -> sqlite3.Connection:
+    Path(db_path or DB_PATH).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(db_path or DB_PATH), timeout=15.0)
     conn.execute("PRAGMA busy_timeout=10000")
     conn.execute("PRAGMA journal_mode=WAL")
@@ -64,6 +65,10 @@ def _connect(db_path: Path | str | None = None) -> sqlite3.Connection:
 def ensure_stage_b_schema(conn: sqlite3.Connection) -> None:
     conn.executescript(
         """
+        CREATE TABLE IF NOT EXISTS cf_stage_b_sources (
+            venue_key TEXT, timeframe TEXT, quote_ms INTEGER, expiry_ms INTEGER, cost_bps REAL,
+            PRIMARY KEY(venue_key,timeframe)
+        );
         CREATE TABLE IF NOT EXISTS cf_multi_exchange_stage_b_signals (
             venue_key TEXT NOT NULL,
             timeframe TEXT NOT NULL,
@@ -224,8 +229,8 @@ def _compute_trade_geometry(direction, entry, atr14, *, tick_size=None,
         sign = 1 if direction == "BUY" else -1
         risk = up(max(D("1.5") * atr, e * D(".008")))
         fees = e * cost / 10000
-        target = up(max(D("2.2") * risk, D(str(MIN_NET_RR)) * (risk + fees) + fees))
-        far = up(max(D("3.2") * risk, target * D("1.4")))
+        target = up(D("2.2") * risk)
+        far = up(D("3.2") * risk)
         levels = (e - sign*risk, e + sign*target, e + sign*far)
         sl, first, second = map(float, levels)
         rr = (target - fees) / (risk + fees)
@@ -238,6 +243,49 @@ def _compute_trade_geometry(direction, entry, atr14, *, tick_size=None,
         return invalid
 
 
+def _binance_books():
+    """Use exchange timestamps, never local receipt time, for book freshness."""
+    import httpx
+    try:
+        with httpx.Client(base_url="https://fapi.binance.com", timeout=8) as client:
+            specs = client.get("/fapi/v1/exchangeInfo").raise_for_status().json()["symbols"]
+            ticks = {x["symbol"]: f["tickSize"] for x in specs
+                     if x["status"] == "TRADING" and x["contractType"] == "PERPETUAL"
+                     and x["quoteAsset"] == "USDT" and x.get("underlyingType") == "COIN"
+                     for f in x["filters"] if f["filterType"] == "PRICE_FILTER"}
+            books = client.get("/fapi/v1/ticker/bookTicker").raise_for_status().json()
+            return {"BINANCE:PERPETUAL:" + b["symbol"]:
+                    (ticks[b["symbol"]], float(b["bidPrice"]), float(b["askPrice"]), int(b["time"]))
+                    for b in books if b["symbol"] in ticks}
+    except (httpx.HTTPError, KeyError, TypeError, ValueError):
+        return {}
+
+
+def _bybit_books():
+    import httpx
+    try:
+        with httpx.Client(base_url="https://api.bybit.com/v5/market/", timeout=8) as client:
+            specs = client.get("instruments-info?category=linear&limit=1000").raise_for_status().json()
+            ticks = {x["symbol"]: x["priceFilter"]["tickSize"] for x in specs["result"]["list"]
+                     if x["status"] == "Trading" and x["contractType"] == "LinearPerpetual"
+                     and x["quoteCoin"] == "USDT" and x.get("symbolType") in ("", "crypto")
+                     and not is_tradifi_symbol(x["symbol"])}
+            data = client.get("tickers?category=linear").raise_for_status().json()
+            return {"BYBIT:LINEARPERPETUAL:" + b["symbol"]:
+                    (ticks[b["symbol"]], float(b["bid1Price"]), float(b["ask1Price"]), int(data["time"]))
+                    for b in data["result"]["list"] if b["symbol"] in ticks
+                    and b.get("bid1Price") and b.get("ask1Price")}
+    except (httpx.HTTPError, KeyError, TypeError, ValueError):
+        return {}
+
+
+def _linear_books():
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(_binance_books)
+        return _bybit_books() | first.result()
+
+
 def run_multi_exchange_stage_b_analysis(
     *,
     timeframe: str = "H1",
@@ -247,6 +295,7 @@ def run_multi_exchange_stage_b_analysis(
     t0 = time.perf_counter()
     tf = timeframe.upper()
     conn = _connect(db_path)
+    now_ms = int(time.time()*1000)
     now_utc = datetime.now(UTC).isoformat()
     try:
         ensure_stage_b_schema(conn)
@@ -269,7 +318,12 @@ def run_multi_exchange_stage_b_analysis(
         strategy_counts: Counter[str] = Counter()
         buy_count = sell_count = wait_count = insufficient = 0
 
+        interval = {"M1":60000, "M5":300000, "M15":900000, "M30":1800000,
+                    "H1":3600000, "H4":14400000, "D1":86400000}[tf]
+        sources = []
+        books = None
         for vk, bars in grouped.items():
+            bars = [bar for bar in bars if bar[0] + interval <= now_ms]
             parts = vk.split(":", 2)
             ex = parts[0] if len(parts) >= 1 else "UNKNOWN"
             sym = parts[2] if len(parts) >= 3 else vk
@@ -280,20 +334,42 @@ def run_multi_exchange_stage_b_analysis(
 
             arr = np.array(bars, dtype=np.float64)
             ts_last = int(arr[-1, 0])
+            if (not np.isfinite(arr).all() or np.any(arr[:,1:5] <= 0) or np.any(arr[:,5] < 0)
+                    or np.any(arr[:,2] < np.maximum(arr[:,1], arr[:,4]))
+                    or np.any(arr[:,3] > np.minimum(arr[:,1], arr[:,4]))
+                    or np.any(np.diff(arr[:,0]) != interval)):
+                rejection_counts["INVALID_OR_GAPPED_HISTORY"] += 1
+                continue
             ind = _compute_indicators(arr[:, 1], arr[:, 2], arr[:, 3], arr[:, 4], arr[:, 5])
             strat, direction, score, reason = _evaluate_strategies(ind)
 
             sl = tp1 = tp2 = net_rr = None
-            entry = round(ind["last_close"], 6)
+            entry = ind["last_close"]
+            tick = None
+            costs = DEFAULT_COST_BPS_RT
+            if now_ms - ts_last >= 2 * interval or ts_last % interval:
+                direction, reason = "WAIT", "STALE_OR_MISALIGNED_CANDLE"
+            elif direction != "WAIT":
+                if books is None:
+                    books = _linear_books()
+                tick, bid, ask, source = books.get(vk, (None, 0, 0, 0))
+                if not tick or not 0 < bid <= ask or not np.isfinite(ask):
+                    direction, reason = "WAIT", "NO_VERIFIED_LINEAR_BOOK"
+                elif not 0 <= time.time()*1000 - source <= 15000:
+                    direction, reason = "WAIT", "STALE_QUOTE"
+                else:
+                    entry = ask if direction == "BUY" else bid
+                    costs += 10000 * (ask - bid) / bid
             qual_status = "WAIT"
             if direction in ("BUY", "SELL"):
-                sl, tp1, tp2, net_rr = _compute_trade_geometry(direction, entry, ind["atr14"])
-                if net_rr is not None and net_rr < MIN_NET_RR:
+                sl, tp1, tp2, net_rr = _compute_trade_geometry(direction, entry, ind["atr14"], tick_size=tick, cost_bps=costs)
+                if net_rr is None or net_rr < MIN_NET_RR:
                     direction = "WAIT"
                     reason = "INSUFFICIENT_NET_RR"
                     rejection_counts[reason] += 1
                     wait_count += 1
                 else:
+                    sources.append((vk, tf, source, min(source + 15000, ts_last + 2*interval), costs))
                     qual_status = "RESEARCH_ONLY_SIGNAL"
                     strategy_counts[strat] += 1
                     rejection_counts["RESEARCH_ONLY_NOT_OOS_VALIDATED"] += 1
@@ -306,14 +382,21 @@ def run_multi_exchange_stage_b_analysis(
                 wait_count += 1
 
             out_rows.append((
-                vk, tf, ex, sym, len(bars), ts_last, entry,
+                vk, tf, ex, sym, len(bars), ts_last, ind["last_close"],
                 round(ind["ema20"], 6), round(ind["ema50"], 6), round(ind["rsi14"], 2),
-                round(ind["macd_hist"], 6), round(ind["atr14"], 6), round(ind["adx14"], 2),
+                round(ind["macd_hist"], 6), ind["atr14"], round(ind["adx14"], 2),
                 round(ind["rvol20"], 3), round(ind["bb_pos"], 3), ind["structure"],
                 strat, direction, entry if direction in ("BUY", "SELL") else None,
                 sl, tp1, tp2, net_rr, score, qual_status, reason, now_utc,
             ))
 
+        conn.execute("DELETE FROM cf_stage_b_sources WHERE timeframe=?", (tf,))
+        conn.executemany("INSERT INTO cf_stage_b_sources VALUES (?,?,?,?,?)", sources)
+        # Invalidate previous plans even when a contract disappears or loses warmup.
+        conn.execute("""UPDATE cf_multi_exchange_stage_b_signals SET direction='WAIT',
+            entry_price=NULL, stop_loss=NULL, take_profit_1=NULL, take_profit_2=NULL,
+            planned_net_rr=NULL, qualification_status='WAIT', blocking_reason='NOT_REFRESHED'
+            WHERE timeframe=? AND direction IN ('BUY','SELL')""", (tf,))
         conn.executemany(
             """
             INSERT OR REPLACE INTO cf_multi_exchange_stage_b_signals
@@ -333,6 +416,9 @@ def run_multi_exchange_stage_b_analysis(
     return {
         "analyzer_version": ANALYZER_VERSION,
         "timeframe": tf,
+        "verified_book_contracts": len(books or {}),
+        "fresh_book_contracts": sum(0 <= time.time()*1000 - q[3] <= 15000 and 0 < q[1] <= q[2]
+                                    for q in (books or {}).values()),
         "contracts_seen_in_candles": len(grouped),
         "insufficient_history": insufficient,
         "markets_analyzed": len(out_rows),
@@ -361,6 +447,14 @@ def get_top_multi_exchange_signals(
     try:
         ensure_stage_b_schema(conn)
         tf = timeframe.upper()
+        conn.execute("""UPDATE cf_multi_exchange_stage_b_signals SET direction='WAIT',
+            entry_price=NULL, stop_loss=NULL, take_profit_1=NULL, take_profit_2=NULL,
+            planned_net_rr=NULL, qualification_status='WAIT', blocking_reason='EXPIRED'
+            WHERE timeframe=? AND direction IN ('BUY','SELL') AND
+            NOT EXISTS (SELECT 1 FROM cf_stage_b_sources q
+              WHERE q.venue_key=cf_multi_exchange_stage_b_signals.venue_key AND q.timeframe=?
+              AND ? BETWEEN q.quote_ms AND q.expiry_ms-1)""", (tf, tf, int(time.time()*1000)))
+        conn.commit()
         totals = dict(
             conn.execute(
                 """
@@ -403,10 +497,11 @@ def get_top_multi_exchange_signals(
                 for r in conn.execute(
                     """
                     SELECT venue_key, exchange, symbol, timeframe, candle_count, last_close,
-                           winning_strategy, direction, entry_price, stop_loss, take_profit_1,
+                           winning_strategy, direction, entry_price, stop_loss, take_profit_1, last_candle_ts_ms,
                            take_profit_2, planned_net_rr, score, rsi14, adx14, rvol20,
-                           trend_structure, qualification_status, blocking_reason, analyzed_at_utc
-                    FROM cf_multi_exchange_stage_b_signals
+                           trend_structure, qualification_status, blocking_reason, analyzed_at_utc,
+                           quote_ms, expiry_ms, cost_bps
+                    FROM cf_multi_exchange_stage_b_signals LEFT JOIN cf_stage_b_sources USING(venue_key,timeframe)
                     WHERE timeframe = ? AND direction = ?
                     ORDER BY score DESC, planned_net_rr DESC
                     LIMIT ?
@@ -424,10 +519,11 @@ def get_top_multi_exchange_signals(
                 for r in conn.execute(
                     """
                     SELECT venue_key, exchange, symbol, timeframe, candle_count, last_close,
-                           winning_strategy, direction, entry_price, stop_loss, take_profit_1,
+                           winning_strategy, direction, entry_price, stop_loss, take_profit_1, last_candle_ts_ms,
                            take_profit_2, planned_net_rr, score, rsi14, adx14, rvol20,
-                           trend_structure, qualification_status, blocking_reason, analyzed_at_utc
-                    FROM cf_multi_exchange_stage_b_signals
+                           trend_structure, qualification_status, blocking_reason, analyzed_at_utc,
+                           quote_ms, expiry_ms, cost_bps
+                    FROM cf_multi_exchange_stage_b_signals LEFT JOIN cf_stage_b_sources USING(venue_key,timeframe)
                     WHERE timeframe = ? AND direction IN ('BUY', 'SELL')
                     ORDER BY score DESC, planned_net_rr DESC
                     LIMIT ?

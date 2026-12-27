@@ -103,6 +103,7 @@ def _safe_sqlite_metrics(db_path: Path) -> dict[str, Any]:
         return out
     conn = sqlite3.connect(str(db_path), timeout=5.0)
     try:
+        out["integrity_ok"] = conn.execute("PRAGMA quick_check").fetchall() == [("ok",)]
         tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()}
 
         def count(tbl: str) -> int:
@@ -156,11 +157,23 @@ def _safe_sqlite_metrics(db_path: Path) -> dict[str, Any]:
     return out
 
 
+def _strict_levels(gates):
+    passed = True
+    levels = []
+    for level, count in enumerate((4, 6, 4, 2, 1, 3)):
+        expected = {f"L{level}-{i:02d}" for i in range(1, count + 1)}
+        actual = [g for g in gates if g.get("level") == level]
+        passed = (passed and len(actual) == count and {g.get("gate_id") for g in actual} == expected
+                  and all(g.get("status") == "PASS" for g in actual))
+        levels.append(passed)
+    return levels
+
+
 def compute_readiness_matrix(db_path: Path | None = None) -> dict[str, Any]:
     """Evaluate all Level 0-5 gates from live persisted evidence."""
     m = _safe_sqlite_metrics(db_path or SQLITE_PATH)
     now_utc = datetime.now(UTC).isoformat()
-    fno_denom = max(m["pure_crypto_fno"], 5521) if m["instruments"] > 0 else 1
+    fno_denom = m["instruments"] if m["instruments"] > 0 else 1
     candle_cov_pct = round(100.0 * m["candle_contracts"] / fno_denom, 2) if m["instruments"] > 0 else 0.0
 
     # Parse heartbeat staleness
@@ -227,8 +240,8 @@ def compute_readiness_matrix(db_path: Path | None = None) -> dict[str, Any]:
         _gate(
             "L0-01",
             0,
-            "SQLite WAL database intact and non-empty",
-            "PASS" if m["db_exists"] and m["db_bytes"] > 1_000_000 else "FAIL",
+            "SQLite quick check and populated registry",
+            "PASS" if m["db_exists"] and m.get("integrity_ok") and m["instruments"] > 0 else "FAIL",
             f"db_exists={m['db_exists']}, size_bytes={m['db_bytes']}",
             "" if m["db_exists"] else "SQLite database missing",
         ),
@@ -289,18 +302,14 @@ def compute_readiness_matrix(db_path: Path | None = None) -> dict[str, Any]:
         _gate(
             "L1-05",
             1,
-            "All 18 mandatory quantitative research libraries operational",
-            "PARTIAL",
-            "19/22 functional OK (incl. vectorbt 1.2.3 & pysr 2.7.3+Julia 1.13.5 fit_s=3.28s).",
-            "freqtrade not installed; cryptofeed needs MSVC Build Tools; rdagent needs Ollama/LLM key.",
+            "Quantitative library functionality",
+            "NOT_TESTED", "No current functional evidence attached.",
+            "Require revision-bound market data tests.",
         ),
         _gate(
-            "L1-06",
-            1,
-            "OKX perpetual swap adapter connectivity",
-            "EXTERNALLY_BLOCKED",
-            "OKX timed out via both urllib (21.39s) and ccxt 4.5.99 (20.04s) from this host network.",
-            "Network/geo reachability to OKX API endpoints.",
+            "L1-06", 1, "OKX perpetual swap adapter connectivity",
+            "NOT_TESTED", "No current connectivity evidence attached.",
+            "Require a fresh public market response.",
         ),
 
         # LEVEL 2 — Shadow Research Signals
@@ -390,21 +399,10 @@ def compute_readiness_matrix(db_path: Path | None = None) -> dict[str, Any]:
     ]
 
     # Compute honest level: highest level whose mandatory core gate group is satisfied
-    # Level 0-2 operational readiness is allowed while L0-04 / L1-04 / L1-05 are tracked honestly.
-    level_counts: dict[str, dict[str, int]] = {}
-    for lvl in range(6):
-        lg = [g for g in gates if g["level"] == lvl]
-        counts: dict[str, int] = {}
-        for g in lg:
-            counts[g["status"]] = counts.get(g["status"], 0) + 1
-        level_counts[f"LEVEL_{lvl}"] = counts
-
-    l0_core_ok = all(g["status"] == "PASS" for g in gates if g["gate_id"] in {"L0-01", "L0-02", "L0-03"})
-    l1_core_ok = l0_core_ok and all(g["status"] == "PASS" for g in gates if g["gate_id"] in {"L1-01", "L1-02", "L1-03"})
-    l2_core_ok = l1_core_ok and all(g["status"] == "PASS" for g in gates if g["gate_id"] in {"L2-01", "L2-03", "L2-04"})
-    l3_ok = l2_core_ok and all(g["status"] == "PASS" for g in gates if g["level"] == 3)
-    l4_ok = l3_ok and all(g["status"] == "PASS" for g in gates if g["level"] == 4)
-    l5_ok = l4_ok and all(g["status"] == "PASS" for g in gates if g["level"] == 5)
+    from collections import Counter
+    level_counts = {f"LEVEL_{i}": dict(Counter(g["status"] for g in gates if g["level"] == i))
+                    for i in range(6)}
+    l0_core_ok, l1_core_ok, l2_core_ok, l3_ok, l4_ok, l5_ok = _strict_levels(gates)
 
     if l5_ok:
         current_level = 5

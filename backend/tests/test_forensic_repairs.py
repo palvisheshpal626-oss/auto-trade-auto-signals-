@@ -33,7 +33,7 @@ def test_invalid(bad):
         assert geometry("BUY", **args) == (None,) * 4
 
 
-@pytest.mark.parametrize("e,a,t", [(1e-5, 5e-8, 1e-9), (100000, 600, .5)])
+@pytest.mark.parametrize("e,a,t", [(1e-5, 1e-7, 1e-9), (100000, 1100, .5)])
 def test_grid(e, a, t):
     for side, sign in [("BUY", 1), ("SELL", -1)]:
         sl, tp, far, rr = geometry(side, e, a, tick_size=t)
@@ -57,3 +57,29 @@ def test_settlements(monkeypatch):
     assert run(99)["settlement_ms"] == 99*3600000
     px[52] = 90
     assert run(99)["gross_bps"] == -1000
+
+
+def test_required_gates():
+    from app.core.readiness_certification_engine import _strict_levels
+    assert not any(_strict_levels([]))
+    gates = [dict(gate_id=f"L{level}-{i:02d}", status="PASS", level=level)
+             for level, n in enumerate((4, 6, 4, 2, 1, 3)) for i in range(1, n+1)]
+    for gate in gates:
+        assert all(_strict_levels(gates))
+        assert not any(_strict_levels([g for g in gates if g != gate])[gate["level"]:])
+        gate["status"] = "FAIL"
+        assert not any(_strict_levels(gates)[gate["level"]:])
+        gate["status"] = "PASS"
+
+
+def test_no_target_stretch():
+    assert geometry("BUY", .00001, .00000005, tick_size=1e-9) == (None,) * 4
+
+
+@pytest.mark.parametrize("capital", [10,25,50,100,250,500,1000,5000,10000])
+def test_cost_floor(capital):
+    from app.crypto_futures.portfolio_intelligence import calculate_safe_position_size
+    plan = calculate_safe_position_size(equity=capital, risk_pct=.01, entry_price=100,
+                                        stop_price=99, fee_bps_round_trip=15)
+    assert plan["valid"]
+    assert plan["quantity"] * 1.2 <= capital*.01 + 1e-12

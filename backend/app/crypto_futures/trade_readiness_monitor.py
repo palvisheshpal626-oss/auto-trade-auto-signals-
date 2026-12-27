@@ -49,6 +49,7 @@ def _now_iso() -> str:
 
 def _connect(db_path: Path | str | None = None) -> sqlite3.Connection:
     p = str(db_path or DEFAULT_DB_PATH)
+    Path(p).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(p, timeout=10.0)
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA busy_timeout=5000")

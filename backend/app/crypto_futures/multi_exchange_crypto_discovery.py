@@ -63,9 +63,24 @@ def _fetch_binance_spot() -> list[dict[str, Any]]:
 
 
 def _fetch_bybit_linear() -> list[dict[str, Any]]:
-    d = _get_json("https://api.bybit.com/v5/market/instruments-info?category=linear&limit=1000")
+    from urllib.parse import quote
+    url = "https://api.bybit.com/v5/market/instruments-info?category=linear&limit=1000"
+    cursor = ""
+    seen = set()
+    items = []
+    while True:
+        page = _get_json(url + ("&cursor=" + quote(cursor, safe="") if cursor else ""))
+        if page.get("retCode", 0) != 0:
+            raise ValueError("Bybit instruments unavailable")
+        items.extend(page["result"]["list"])
+        cursor = page["result"].get("nextPageCursor")
+        if not cursor:
+            break
+        if cursor in seen:
+            raise ValueError("Repeated Bybit cursor")
+        seen.add(cursor)
     out = []
-    for s in (d.get("result") or {}).get("list") or []:
+    for s in items:
         if s.get("status") == "Trading":
             out.append({
                 "exchange": "BYBIT",
@@ -242,6 +257,8 @@ def discover_multi_exchange_crypto(*, persist: bool = True, db_path: Path | str 
             ms = round((time.perf_counter() - st) * 1000.0, 1)
             try:
                 items = fut.result()
+                if not items:
+                    raise ValueError("Empty discovery response")
                 added = 0
                 for it in items:
                     vk = f"{it['exchange']}:{it['market_type']}:{it['symbol']}"

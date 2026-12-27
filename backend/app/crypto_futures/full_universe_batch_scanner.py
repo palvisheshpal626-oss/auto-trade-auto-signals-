@@ -58,6 +58,7 @@ def _now_iso() -> str:
 
 
 def _connect(db_path: Path | str | None = None) -> sqlite3.Connection:
+    Path(db_path or DB_PATH).parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(str(db_path or DB_PATH), timeout=10.0)
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA busy_timeout=5000")
@@ -312,23 +313,23 @@ def run_next_batch(
 
         new_cur = cur + len(batch)
         new_batch = cur_batch + (1 if batch else 0)
-        completed += b_ok
+        completed = 0  # This loop only checks ticker availability.
         closed_cnt += b_closed
         unavail_cnt += b_unavail
         wait_cnt += b_wait
         batch_ms = round((time.perf_counter() - t0) * 1000.0, 2)
         total_elapsed_ms = round(float(state["elapsed_ms"]) + batch_ms, 2)
         total_processed = new_cur
-        mps = round((len(batch) / max(0.0001, batch_ms / 1000.0)), 1)
+        mps = 0.0
         remaining = max(0, total - new_cur)
-        eta = round(remaining / max(1.0, mps), 2) if remaining > 0 else 0.0
+        eta = None
         cycle_complete = new_cur >= total and total > 0
 
         moti_msg = None
         if cycle_complete:
-            moti_msg = f"Hi Vishesh! Full-market scanning cycle {cycle} complete ({total}/{total} eligible {cat.lower()} markets accounted for)."
+            moti_msg = f"Hi Vishesh! Availability check cycle {cycle} complete ({total}/{total} eligible {cat.lower()} markets accounted for)."
         elif new_cur % 500 == 0 or new_cur == total:
-            moti_msg = f"Hi Vishesh! I have analyzed {new_cur} out of {total} eligible {cat.lower()} markets."
+            moti_msg = f"Hi Vishesh! I have checked availability for {new_cur} out of {total} eligible {cat.lower()} markets."
 
         conn.execute(
             "UPDATE cf_full_scan_state SET current_batch=?, total_batches=?, cursor_index=?, total_eligible=?, "
@@ -348,7 +349,8 @@ def run_next_batch(
             "batch_elapsed_ms": batch_ms,
             "markets_remaining": remaining,
             "cycle_complete": cycle_complete,
-            "progress_pct": round(100.0 * new_cur / max(1, total), 2),
+            "progress_pct": 0.0, "ticker_present_in_batch": b_ok,
+            "cursor_progress_pct": round(100.0 * new_cur / max(1, total), 2),
             "moti_message": moti_msg,
             "safety_lock": dict(SAFETY_LOCK),
         })
@@ -381,7 +383,8 @@ def get_full_scan_status(db_path: Path | str | None = None) -> dict[str, Any]:
             return {"scanner_version": SCANNER_VERSION, "status": "IDLE", "supported_categories": list(SUPPORTED_CATEGORIES), "safety_lock": dict(SAFETY_LOCK)}
         d = dict(row)
         total = max(1, int(d["total_eligible"]))
-        d["progress_pct"] = round(100.0 * int(d["cursor_index"]) / total, 2)
+        d.update(progress_pct=0.0, markets_per_sec=0.0, completed_in_cycle=0, eta_seconds=None)
+        d["cursor_progress_pct"] = round(100.0 * int(d["cursor_index"]) / total, 2)
         d["markets_remaining"] = max(0, int(d["total_eligible"]) - int(d["cursor_index"]))
         d["supported_categories"] = list(SUPPORTED_CATEGORIES)
         d["safety_lock"] = dict(SAFETY_LOCK)

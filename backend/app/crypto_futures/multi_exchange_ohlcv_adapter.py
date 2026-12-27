@@ -39,7 +39,13 @@ def fetch_venue_h1_candles(exchange: str, symbol: str, limit: int = 120) -> list
     sym = symbol.upper()
     rows: list[dict[str, float]] = []
 
-    if ex == "BYBIT":
+    if ex == "BINANCE":
+        from urllib.parse import urlencode
+        query = urlencode(dict(symbol=sym, interval="1h", limit=min(limit, 1500)))
+        for r in _http_json("https://fapi.binance.com/fapi/v1/klines?" + query):
+            rows.append(dict(t=int(r[0]), o=float(r[1]), h=float(r[2]),
+                             l=float(r[3]), c=float(r[4]), v=float(r[5])))
+    elif ex == "BYBIT":
         d = _http_json(f"https://api.bybit.com/v5/market/kline?category=linear&symbol={sym}&interval=60&limit={limit}")
         for r in (d.get("result") or {}).get("list") or []:
             rows.append({
@@ -98,7 +104,7 @@ def fetch_venue_h1_candles(exchange: str, symbol: str, limit: int = 120) -> list
             })
         rows.sort(key=lambda x: x["t"])
     else:
-        raise ValueError(f"Unsupported non-Binance exchange: {ex}")
+        raise ValueError(f"Unsupported exchange: {ex}")
     return rows
 
 

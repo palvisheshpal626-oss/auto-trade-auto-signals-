@@ -43,11 +43,11 @@ class SignalValidator:
     def validate(signal: StrategySignal) -> StrategySignal:
         reasons: list[str] = list(signal.rejection_reasons)
         if signal.direction in {SignalDirection.BUY, SignalDirection.SELL}:
-            if signal.entry_reference is None or signal.entry_reference <= 0:
+            if signal.entry_reference is None or not np.isfinite(signal.entry_reference) or signal.entry_reference <= 0:
                 reasons.append("Missing or non-positive entry_reference.")
-            if signal.stop_loss_reference is None or signal.stop_loss_reference <= 0:
+            if signal.stop_loss_reference is None or not np.isfinite(signal.stop_loss_reference) or signal.stop_loss_reference <= 0:
                 reasons.append("Missing or non-positive stop_loss_reference.")
-            if signal.take_profit_reference is None or signal.take_profit_reference <= 0:
+            if signal.take_profit_reference is None or not np.isfinite(signal.take_profit_reference) or signal.take_profit_reference <= 0:
                 reasons.append("Missing or non-positive take_profit_reference.")
             if (
                 signal.entry_reference is not None

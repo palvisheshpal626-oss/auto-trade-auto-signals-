@@ -155,30 +155,36 @@ def calculate_safe_position_size(
     stop_price: float,
     qty_step: float = 0.001,
     min_notional: float = 5.0,
-    fee_bps_round_trip: float = 15.0,
+    fee_bps_round_trip: float = 20.0,
 ) -> dict[str, Any]:
     """Conservative position sizing rounding DOWN to qty_step; never exceeds risk budget."""
-    if equity <= 0 or risk_pct <= 0 or entry_price <= 0 or stop_price <= 0:
-        return {"valid": False, "reason": "INVALID_INPUT", "quantity": 0.0}
-    stop_dist = abs(entry_price - stop_price)
-    if stop_dist <= 0:
+    from fractions import Fraction
+
+    invalid = {"valid": False, "reason": "INVALID_INPUT", "quantity": 0.0}
+    values = (equity, risk_pct, entry_price, stop_price, qty_step, min_notional, fee_bps_round_trip)
+    if not all(isinstance(x, (int, float)) and not isinstance(x, bool)
+               and math.isfinite(x) and x > 0 for x in values) or risk_pct > 1:
+        return invalid
+    capital, pct, entry, stop, step, minimum, fees = map(lambda x: Fraction(str(x)), values)
+    if entry == stop:
         return {"valid": False, "reason": "ZERO_STOP_DISTANCE", "quantity": 0.0}
-    risk_budget = equity * risk_pct
-    loss_per_unit = stop_dist + entry_price * (fee_bps_round_trip / 10_000.0)
-    raw_qty = risk_budget / loss_per_unit
-    step = max(qty_step, 1e-12)
-    qty = math.floor(raw_qty / step) * step
-    qty = round(qty, 8)
-    notional = qty * entry_price
-    if qty <= 0 or notional < min_notional:
-        return {"valid": False, "reason": "BELOW_MIN_NOTIONAL", "quantity": 0.0, "notional": round(notional, 4)}
-    actual_risk = qty * loss_per_unit
+    budget = capital * pct
+    loss = abs(entry - stop) + entry * max(20, fees) / 10000
+    units = (budget // (loss * step)) * step
+    if units * entry < minimum:
+        return {"valid": False, "reason": "BELOW_MIN_NOTIONAL", "quantity": 0.0}
+    try:
+        qty, notional, risk_budget, actual_risk = map(float, (units, units*entry, budget, units*loss))
+    except OverflowError:
+        return invalid
+    if Fraction(str(qty)) != units or actual_risk > risk_budget:
+        return invalid
     return {
         "valid": True,
         "quantity": qty,
         "notional": round(notional, 4),
-        "risk_budget": round(risk_budget, 4),
-        "post_rounding_risk": round(actual_risk, 4),
+        "risk_budget": risk_budget,
+        "post_rounding_risk": actual_risk,
         "within_budget": bool(actual_risk <= risk_budget + 1e-9),
         "execution_allowed": False,
     }
