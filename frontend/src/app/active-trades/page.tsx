@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { Activity, Bell, CheckCircle2, LineChart, ShieldAlert, XCircle } from "lucide-react";
+import { ReadyOpportunitySearchBar } from "@/components/ReadyOpportunitySearchBar";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
 
@@ -152,6 +153,8 @@ export default function ActiveTradesPage() {
       {err ? (
         <div className="rounded-xl border border-[#ff476f]/40 bg-[#ff476f]/10 p-3 text-xs text-[#ff476f]">{err}</div>
       ) : null}
+
+      <ReadyOpportunitySearchBar />
 
       {/* Monitored Markets */}
       <section className="rounded-2xl border border-[#293a55] bg-[#141e32] p-5">
