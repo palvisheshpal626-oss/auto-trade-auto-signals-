@@ -1,0 +1,426 @@
+"""Multi-Exchange Stage B Technical Analysis & Strategy Competition Engine.
+
+Runs REAL causal technical analysis + 4-strategy competition (Trend Continuation,
+Breakout, Pullback, Momentum/Mean-Reversion) over ALL venue contracts stored in
+`cf_multi_exchange_candles` (zero Binance substitution, zero fabricated data).
+
+Strictly preserves safety locks:
+- Directional signals are clearly marked RESEARCH_ONLY until OOS + BSS + M18 pass.
+- Planned Stop-Loss / Take-Profit geometry enforces net R:R >= 1.80 (after 20 bps RT cost).
+- Never forces BUY or SELL when conditions conflict or history is insufficient.
+"""
+from __future__ import annotations
+
+from collections import Counter
+from datetime import UTC, datetime
+from pathlib import Path
+import sqlite3
+import time
+from typing import Any
+
+import numpy as np
+
+from app.core.universal_intelligence_engine import DB_PATH, SAFETY_LOCK
+
+ANALYZER_VERSION = "multi-exch-stage-b-v1.0.0"
+DEFAULT_COST_BPS_RT = 20.0  # conservative 20 bps round-trip fees + slippage
+MIN_NET_RR = 1.80
+MIN_CANDLES_REQUIRED = 50
+
+
+def _connect(db_path: Path | str | None = None) -> sqlite3.Connection:
+    conn = sqlite3.connect(str(db_path or DB_PATH), timeout=15.0)
+    conn.execute("PRAGMA busy_timeout=10000")
+    conn.execute("PRAGMA journal_mode=WAL")
+    return conn
+
+
+def ensure_stage_b_schema(conn: sqlite3.Connection) -> None:
+    conn.executescript(
+        """
+        CREATE TABLE IF NOT EXISTS cf_multi_exchange_stage_b_signals (
+            venue_key TEXT NOT NULL,
+            timeframe TEXT NOT NULL,
+            exchange TEXT NOT NULL,
+            symbol TEXT NOT NULL,
+            candle_count INTEGER NOT NULL,
+            last_candle_ts_ms INTEGER NOT NULL,
+            last_close REAL NOT NULL,
+            ema20 REAL,
+            ema50 REAL,
+            rsi14 REAL,
+            macd_hist REAL,
+            atr14 REAL,
+            adx14 REAL,
+            rvol20 REAL,
+            bb_pos REAL,
+            trend_structure TEXT,
+            winning_strategy TEXT,
+            direction TEXT NOT NULL,
+            entry_price REAL,
+            stop_loss REAL,
+            take_profit_1 REAL,
+            take_profit_2 REAL,
+            planned_net_rr REAL,
+            score REAL NOT NULL,
+            qualification_status TEXT NOT NULL,
+            blocking_reason TEXT NOT NULL,
+            analyzed_at_utc TEXT NOT NULL,
+            PRIMARY KEY (venue_key, timeframe)
+        );
+        """
+    )
+
+
+def _ema_series(arr: np.ndarray, span: int) -> np.ndarray:
+    alpha = 2.0 / (span + 1.0)
+    out = np.empty_like(arr, dtype=np.float64)
+    out[0] = arr[0]
+    for i in range(1, len(arr)):
+        out[i] = alpha * arr[i] + (1.0 - alpha) * out[i - 1]
+    return out
+
+
+def _compute_indicators(o: np.ndarray, h: np.ndarray, l: np.ndarray, c: np.ndarray, v: np.ndarray) -> dict[str, Any]:
+    ema20_s = _ema_series(c, 20)
+    ema50_s = _ema_series(c, min(50, len(c)))
+    ema12_s = _ema_series(c, 12)
+    ema26_s = _ema_series(c, 26)
+    macd_s = ema12_s - ema26_s
+    sig_s = _ema_series(macd_s, 9)
+    macd_hist = float(macd_s[-1] - sig_s[-1])
+
+    diffs = np.diff(c[-15:])
+    gains = float(np.where(diffs > 0, diffs, 0.0).mean())
+    losses = float(np.where(diffs < 0, -diffs, 0.0).mean())
+    rsi14 = 100.0 - (100.0 / (1.0 + gains / max(1e-12, losses)))
+
+    tr = np.maximum(h[1:] - l[1:], np.maximum(np.abs(h[1:] - c[:-1]), np.abs(l[1:] - c[:-1])))
+    atr14 = float(np.mean(tr[-14:]))
+
+    # Simplified directional index ADX14 approximation
+    up = np.maximum(h[1:] - h[:-1], 0.0)
+    dn = np.maximum(l[:-1] - l[1:], 0.0)
+    plus_dm = np.where(up > dn, up, 0.0)
+    minus_dm = np.where(dn > up, dn, 0.0)
+    tr_sum = max(1e-12, float(np.sum(tr[-14:])))
+    pdi = 100.0 * float(np.sum(plus_dm[-14:])) / tr_sum
+    mdi = 100.0 * float(np.sum(minus_dm[-14:])) / tr_sum
+    adx14 = 100.0 * abs(pdi - mdi) / max(1e-12, pdi + mdi)
+
+    rvol20 = float(v[-1] / max(1e-12, float(np.mean(v[-21:-1])))) if len(v) >= 21 else 1.0
+
+    # Bollinger Band position (0 = lower, 0.5 = mid, 1 = upper)
+    bb_mid = float(np.mean(c[-20:]))
+    bb_std = float(np.std(c[-20:]))
+    bb_pos = (float(c[-1]) - (bb_mid - 2.0 * bb_std)) / max(1e-12, 4.0 * bb_std)
+
+    # Trend structure from recent 20-bar swings
+    prev_h = float(np.max(h[-21:-10]))
+    curr_h = float(np.max(h[-10:]))
+    prev_l = float(np.min(l[-21:-10]))
+    curr_l = float(np.min(l[-10:]))
+    if curr_h > prev_h and curr_l > prev_l:
+        structure = "BULLISH_HH_HL"
+    elif curr_h < prev_h and curr_l < prev_l:
+        structure = "BEARISH_LH_LL"
+    else:
+        structure = "RANGING_MIXED"
+
+    # Breakout reference levels
+    break_hi = float(np.max(h[-21:-1]))
+    break_lo = float(np.min(l[-21:-1]))
+
+    return {
+        "last_close": float(c[-1]),
+        "ema20": float(ema20_s[-1]),
+        "ema50": float(ema50_s[-1]),
+        "rsi14": float(rsi14),
+        "macd_hist": float(macd_hist),
+        "atr14": float(atr14),
+        "adx14": float(adx14),
+        "rvol20": float(rvol20),
+        "bb_pos": float(bb_pos),
+        "structure": structure,
+        "break_hi": break_hi,
+        "break_lo": break_lo,
+    }
+
+
+def _evaluate_strategies(ind: dict[str, Any]) -> tuple[str, str, float, str]:
+    """Compete 4 causal strategies; return (winning_strategy, direction, score, reason)."""
+    c = ind["last_close"]
+    e20, e50 = ind["ema20"], ind["ema50"]
+    rsi, macd, adx, rvol, bb = ind["rsi14"], ind["macd_hist"], ind["adx14"], ind["rvol20"], ind["bb_pos"]
+    st = ind["structure"]
+
+    candidates: list[tuple[str, str, float]] = []
+
+    # 1. Trend Continuation
+    if e20 > e50 and st == "BULLISH_HH_HL" and rsi >= 52.0 and rsi <= 72.0 and adx >= 20.0:
+        score = min(95.0, 58.0 + (adx - 18.0) * 0.7 + max(0.0, (rvol - 1.0) * 8.0))
+        candidates.append(("TREND_CONTINUATION_LONG", "BUY", score))
+    elif e20 < e50 and st == "BEARISH_LH_LL" and rsi <= 48.0 and rsi >= 28.0 and adx >= 20.0:
+        score = min(95.0, 58.0 + (adx - 18.0) * 0.7 + max(0.0, (rvol - 1.0) * 8.0))
+        candidates.append(("TREND_CONTINUATION_SHORT", "SELL", score))
+
+    # 2. Donchian 20-bar Breakout with volume confirmation
+    if c >= ind["break_hi"] * 0.998 and rvol >= 1.25 and macd > 0:
+        score = min(96.0, 62.0 + (rvol - 1.1) * 10.0)
+        candidates.append(("BREAKOUT_LONG", "BUY", score))
+    elif c <= ind["break_lo"] * 1.002 and rvol >= 1.25 and macd < 0:
+        score = min(96.0, 62.0 + (rvol - 1.1) * 10.0)
+        candidates.append(("BREAKOUT_SHORT", "SELL", score))
+
+    # 3. EMA20 Pullback in Trend
+    dist_e20 = abs(c - e20) / max(1e-12, c)
+    if e20 > e50 and dist_e20 <= 0.008 and 46.0 <= rsi <= 60.0 and macd >= 0:
+        candidates.append(("PULLBACK_LONG", "BUY", 60.0 + max(0.0, (0.008 - dist_e20) * 1200.0)))
+    elif e20 < e50 and dist_e20 <= 0.008 and 40.0 <= rsi <= 54.0 and macd <= 0:
+        candidates.append(("PULLBACK_SHORT", "SELL", 60.0 + max(0.0, (0.008 - dist_e20) * 1200.0)))
+
+    # 4. Mean Reversion extremes (counter-trend only with strong BB stretch)
+    if bb <= 0.05 and rsi <= 28.0:
+        candidates.append(("MEAN_REVERSION_LONG", "BUY", 55.0 + (28.0 - rsi) * 0.8))
+    elif bb >= 0.95 and rsi >= 72.0:
+        candidates.append(("MEAN_REVERSION_SHORT", "SELL", 55.0 + (rsi - 72.0) * 0.8))
+
+    if not candidates:
+        return "NONE", "WAIT", 0.0, "NO_STRATEGY_TRIGGERED"
+
+    buys = [x for x in candidates if x[1] == "BUY"]
+    sells = [x for x in candidates if x[1] == "SELL"]
+    if buys and sells:
+        return "CONFLICT", "WAIT", 0.0, "CONFLICTING_SIGNALS"
+
+    best = max(candidates, key=lambda x: x[2])
+    return best[0], best[1], round(best[2], 2), "RESEARCH_ONLY_NOT_OOS_VALIDATED"
+
+
+def _compute_trade_geometry(direction: str, entry: float, atr14: float) -> tuple[float | None, float | None, float | None, float | None]:
+    """Compute cost-aware SL, TP1, TP2 enforcing net R:R >= 1.80 after 20 bps RT cost."""
+    if direction not in ("BUY", "SELL") or entry <= 0 or atr14 <= 0:
+        return None, None, None, None
+    # Stop distance >= max(1.5 * ATR, 0.8% of price) so 20bps cost doesn't dominate noise
+    stop_dist = max(1.5 * atr14, entry * 0.008)
+    cost_abs = entry * (DEFAULT_COST_BPS_RT / 10000.0)
+    # Gross reward needed so (reward - cost) / (risk + cost) >= MIN_NET_RR
+    min_reward_1 = MIN_NET_RR * (stop_dist + cost_abs) + cost_abs
+    reward_1 = max(2.2 * stop_dist, min_reward_1)
+    reward_2 = max(3.2 * stop_dist, reward_1 * 1.4)
+    net_rr = round((reward_1 - cost_abs) / max(1e-12, stop_dist + cost_abs), 3)
+
+    if direction == "BUY":
+        return (
+            round(entry - stop_dist, 6),
+            round(entry + reward_1, 6),
+            round(entry + reward_2, 6),
+            net_rr,
+        )
+    return (
+        round(entry + stop_dist, 6),
+        round(entry - reward_1, 6),
+        round(entry - reward_2, 6),
+        net_rr,
+    )
+
+
+def run_multi_exchange_stage_b_analysis(
+    *,
+    timeframe: str = "H1",
+    db_path: Path | str | None = None,
+) -> dict[str, Any]:
+    """Analyze EVERY venue contract with persisted candles in `cf_multi_exchange_candles`."""
+    t0 = time.perf_counter()
+    tf = timeframe.upper()
+    conn = _connect(db_path)
+    now_utc = datetime.now(UTC).isoformat()
+    try:
+        ensure_stage_b_schema(conn)
+        rows = conn.execute(
+            """
+            SELECT venue_key, open_time_ms, open, high, low, close, volume
+            FROM cf_multi_exchange_candles
+            WHERE timeframe = ?
+            ORDER BY venue_key ASC, open_time_ms ASC
+            """,
+            (tf,),
+        ).fetchall()
+
+        grouped: dict[str, list[tuple[int, float, float, float, float, float]]] = {}
+        for vk, ts, o, h, l, c, v in rows:
+            grouped.setdefault(vk, []).append((int(ts), float(o), float(h), float(l), float(c), float(v)))
+
+        out_rows: list[tuple[Any, ...]] = []
+        rejection_counts: Counter[str] = Counter()
+        strategy_counts: Counter[str] = Counter()
+        buy_count = sell_count = wait_count = insufficient = 0
+
+        for vk, bars in grouped.items():
+            parts = vk.split(":", 2)
+            ex = parts[0] if len(parts) >= 1 else "UNKNOWN"
+            sym = parts[2] if len(parts) >= 3 else vk
+            if len(bars) < MIN_CANDLES_REQUIRED:
+                insufficient += 1
+                rejection_counts["INSUFFICIENT_HISTORICAL_DATA"] += 1
+                continue
+
+            arr = np.array(bars, dtype=np.float64)
+            ts_last = int(arr[-1, 0])
+            ind = _compute_indicators(arr[:, 1], arr[:, 2], arr[:, 3], arr[:, 4], arr[:, 5])
+            strat, direction, score, reason = _evaluate_strategies(ind)
+
+            sl = tp1 = tp2 = net_rr = None
+            entry = round(ind["last_close"], 6)
+            qual_status = "WAIT"
+            if direction in ("BUY", "SELL"):
+                sl, tp1, tp2, net_rr = _compute_trade_geometry(direction, entry, ind["atr14"])
+                if net_rr is not None and net_rr < MIN_NET_RR:
+                    direction = "WAIT"
+                    reason = "INSUFFICIENT_NET_RR"
+                    rejection_counts[reason] += 1
+                    wait_count += 1
+                else:
+                    qual_status = "RESEARCH_ONLY_SIGNAL"
+                    strategy_counts[strat] += 1
+                    rejection_counts["RESEARCH_ONLY_NOT_OOS_VALIDATED"] += 1
+                    if direction == "BUY":
+                        buy_count += 1
+                    else:
+                        sell_count += 1
+            else:
+                rejection_counts[reason] += 1
+                wait_count += 1
+
+            out_rows.append((
+                vk, tf, ex, sym, len(bars), ts_last, entry,
+                round(ind["ema20"], 6), round(ind["ema50"], 6), round(ind["rsi14"], 2),
+                round(ind["macd_hist"], 6), round(ind["atr14"], 6), round(ind["adx14"], 2),
+                round(ind["rvol20"], 3), round(ind["bb_pos"], 3), ind["structure"],
+                strat, direction, entry if direction in ("BUY", "SELL") else None,
+                sl, tp1, tp2, net_rr, score, qual_status, reason, now_utc,
+            ))
+
+        conn.executemany(
+            """
+            INSERT OR REPLACE INTO cf_multi_exchange_stage_b_signals
+            (venue_key, timeframe, exchange, symbol, candle_count, last_candle_ts_ms, last_close,
+             ema20, ema50, rsi14, macd_hist, atr14, adx14, rvol20, bb_pos, trend_structure,
+             winning_strategy, direction, entry_price, stop_loss, take_profit_1, take_profit_2,
+             planned_net_rr, score, qualification_status, blocking_reason, analyzed_at_utc)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            """,
+            out_rows,
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+    elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+    return {
+        "analyzer_version": ANALYZER_VERSION,
+        "timeframe": tf,
+        "contracts_seen_in_candles": len(grouped),
+        "insufficient_history": insufficient,
+        "markets_analyzed": len(out_rows),
+        "buy_research_signals": buy_count,
+        "sell_research_signals": sell_count,
+        "wait_decisions": wait_count,
+        "qualified_manual_opportunities": 0,  # Strictly 0 until OOS + BSS + M18 pass
+        "top_strategies": dict(strategy_counts.most_common(10)),
+        "rejection_breakdown": dict(rejection_counts.most_common(15)),
+        "elapsed_ms": elapsed_ms,
+        "analyzed_at_utc": now_utc,
+        "safety_lock": dict(SAFETY_LOCK),
+    }
+
+
+def get_top_multi_exchange_signals(
+    *,
+    limit: int = 20,
+    direction: str | None = None,
+    timeframe: str = "H1",
+    db_path: Path | str | None = None,
+) -> dict[str, Any]:
+    conn = _connect(db_path)
+    conn.row_factory = sqlite3.Row
+    try:
+        ensure_stage_b_schema(conn)
+        tf = timeframe.upper()
+        totals = dict(
+            conn.execute(
+                """
+                SELECT
+                    COUNT(*) AS markets_analyzed,
+                    SUM(CASE WHEN direction='BUY' THEN 1 ELSE 0 END) AS buy_signals,
+                    SUM(CASE WHEN direction='SELL' THEN 1 ELSE 0 END) AS sell_signals,
+                    SUM(CASE WHEN direction='WAIT' THEN 1 ELSE 0 END) AS wait_decisions
+                FROM cf_multi_exchange_stage_b_signals WHERE timeframe = ?
+                """,
+                (tf,),
+            ).fetchone()
+        )
+        reasons = dict(
+            conn.execute(
+                "SELECT blocking_reason, COUNT(*) FROM cf_multi_exchange_stage_b_signals "
+                "WHERE timeframe = ? GROUP BY blocking_reason ORDER BY COUNT(*) DESC",
+                (tf,),
+            ).fetchall()
+        )
+
+        def fetch_dir(d: str, lim: int) -> list[dict[str, Any]]:
+            return [
+                dict(r)
+                for r in conn.execute(
+                    """
+                    SELECT venue_key, exchange, symbol, timeframe, candle_count, last_close,
+                           winning_strategy, direction, entry_price, stop_loss, take_profit_1,
+                           take_profit_2, planned_net_rr, score, rsi14, adx14, rvol20,
+                           trend_structure, qualification_status, blocking_reason, analyzed_at_utc
+                    FROM cf_multi_exchange_stage_b_signals
+                    WHERE timeframe = ? AND direction = ?
+                    ORDER BY score DESC, planned_net_rr DESC
+                    LIMIT ?
+                    """,
+                    (tf, d, lim),
+                ).fetchall()
+            ]
+
+        if direction and direction.upper() in ("BUY", "SELL", "WAIT"):
+            selected = fetch_dir(direction.upper(), limit)
+        else:
+            selected = [
+                dict(r)
+                for r in conn.execute(
+                    """
+                    SELECT venue_key, exchange, symbol, timeframe, candle_count, last_close,
+                           winning_strategy, direction, entry_price, stop_loss, take_profit_1,
+                           take_profit_2, planned_net_rr, score, rsi14, adx14, rvol20,
+                           trend_structure, qualification_status, blocking_reason, analyzed_at_utc
+                    FROM cf_multi_exchange_stage_b_signals
+                    WHERE timeframe = ? AND direction IN ('BUY', 'SELL')
+                    ORDER BY score DESC, planned_net_rr DESC
+                    LIMIT ?
+                    """,
+                    (tf, limit),
+                ).fetchall()
+            ]
+
+        return {
+            "analyzer_version": ANALYZER_VERSION,
+            "timeframe": tf,
+            "summary": {
+                "markets_analyzed": int(totals.get("markets_analyzed") or 0),
+                "buy_research_signals": int(totals.get("buy_signals") or 0),
+                "sell_research_signals": int(totals.get("sell_signals") or 0),
+                "wait_decisions": int(totals.get("wait_decisions") or 0),
+                "qualified_manual_opportunities": 0,
+                "rejection_breakdown": reasons,
+            },
+            "top_opportunities": selected,
+            "top_buy": fetch_dir("BUY", min(limit, 10)),
+            "top_sell": fetch_dir("SELL", min(limit, 10)),
+            "safety_lock": dict(SAFETY_LOCK),
+        }
+    finally:
+        conn.close()

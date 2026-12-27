@@ -487,7 +487,7 @@ def build_crypto_futures_opportunity_view(
     adapter_cap = fut_adapter.capability().value if (fut_adapter is not None and hasattr(fut_adapter, "capability")) else "DATA_ONLY"
 
     raw_signals: list[dict[str, Any]] = cf.store.list_signals(limit=limit_signals)
-    analyses_list: list[dict[str, Any]] = cf.store.list_symbol_analyses(limit=250)
+    analyses_list: list[dict[str, Any]] = cf.store.list_symbol_analyses(limit=2000)
     analyses_map: dict[str, dict[str, Any]] = {str(a["symbol"]).upper(): a for a in analyses_list}
     last_cycle = getattr(cf, "last_cycle", None)
     if not last_cycle:

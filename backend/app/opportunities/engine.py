@@ -326,7 +326,7 @@ class GlobalOpportunityEngine:
                 logger.warning("Scanner cycle warning during global scan: %s", exc)
 
         ov = self.services.scanner.get_overview()
-        _, all_snaps = self.services.scanner.query_snapshots(limit=1500)
+        _, all_snaps = self.services.scanner.query_snapshots(limit=5000)
 
         # Rotate starting offset across snapshots so continuous cycles cover the full universe
         if all_snaps:

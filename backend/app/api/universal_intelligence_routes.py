@@ -141,3 +141,23 @@ def post_deribit_options(persist: bool = Query(default=True)):
     from app.crypto_futures.deribit_options_feed import fetch_and_analyze_deribit_options
 
     return fetch_and_analyze_deribit_options(persist=persist)
+
+
+@router.post("/stage-b/run")
+def post_run_stage_b_analysis(timeframe: str = Query(default="H1")):
+    """Run causal technical + 4-strategy competition across ALL contracts with persisted venue candles."""
+    from app.crypto_futures.multi_exchange_stage_b_analyzer import run_multi_exchange_stage_b_analysis
+
+    return run_multi_exchange_stage_b_analysis(timeframe=timeframe)
+
+
+@router.get("/stage-b/signals")
+def get_stage_b_signals(
+    limit: int = Query(default=20, ge=1, le=200),
+    direction: str | None = Query(default=None, description="BUY | SELL | WAIT"),
+    timeframe: str = Query(default="H1"),
+):
+    """Return top ranked multi-exchange research BUY/SELL signals with SL/TP1/TP2 and net R:R >= 1.80."""
+    from app.crypto_futures.multi_exchange_stage_b_analyzer import get_top_multi_exchange_signals
+
+    return get_top_multi_exchange_signals(limit=limit, direction=direction, timeframe=timeframe)

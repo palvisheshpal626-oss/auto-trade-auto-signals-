@@ -110,7 +110,7 @@ async def get_crypto_futures_opportunities(
 async def trigger_global_scan(
     services: ServicesDep,
     timeframe: str = Query(default="M15"),
-    max_candidates: int = Query(default=30, ge=5, le=200),
+    max_candidates: int = Query(default=100, ge=5, le=2000),
 ) -> dict[str, Any]:
     if services.opportunities is None:
         raise HTTPException(status_code=503, detail="GlobalOpportunityEngine not initialized")
