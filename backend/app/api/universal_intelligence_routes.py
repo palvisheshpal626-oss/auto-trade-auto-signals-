@@ -133,3 +133,11 @@ def post_multi_exchange_ohlcv_probe(persist: bool = Query(default=True)):
     from app.crypto_futures.multi_exchange_ohlcv_adapter import run_multi_exchange_stage_b_probe
 
     return run_multi_exchange_stage_b_probe(persist=persist)
+
+
+@router.post("/deribit-options")
+def post_deribit_options(persist: bool = Query(default=True)):
+    """Fetch live Deribit BTC/ETH options chains & compute independent Black-Scholes Greeks."""
+    from app.crypto_futures.deribit_options_feed import fetch_and_analyze_deribit_options
+
+    return fetch_and_analyze_deribit_options(persist=persist)
