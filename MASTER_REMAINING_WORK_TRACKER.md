@@ -1,24 +1,38 @@
 # MASTER 9-TASK COMPLETION TRACKER
 
 **Branch:** `fix/cf-signal-clarity-and-performance`
-**HEAD:** `dd1f9ef` → updating with `xrp_prob_top5_frozen.json` & tracker
-**Updated At (UTC):** `2026-12-26T17:10:00+00:00`
+**HEAD:** `6f81309` → updating tracker with verified `27-12-2026` Electron build hashes
+**Updated At (UTC):** `2026-12-27T03:54:00+00:00`
 **Readiness Gate:** `LEVEL 2 — SHADOW_RESEARCH_SIGNALS` | `MANUAL_SIGNAL_NOT_READY` | Live decision: **`WAIT`**
 
 ## Immutable Safety Locks
 
 `shadow_mode=true` | `live_trading_enabled=false` | `real_trading_authorized=false` | `auto_promotion_applied=false` | `adapter_capability=DATA_ONLY` | `min_reward_risk=1.80` | `execution_allowed=false`
 
-## 9-Task Evidence Table
+## Key Recent Local Commits
+
+- `ca67d32` — Dynamic trade costs + signed correlation guard (`AtomicPortfolioRiskGuard`) live in `/analyze-universe`
+- `06c6942` — Stage B liquid priority cap raised `10/20 → 16/20` (`80%`), cycle `180s → 90s`
+- `5126aaa` — Shared `TradeWinProbabilityService`, real `tb48` purged artifact (10 LONG/SHORT models), prominent Signal Card panel, MOTI `WIN_PROBABILITY_QUERY`
+- `dd1f9ef` — XRP/SOL Top-K net-positive probability `1×–3×` cost stress & Wilson 95% CI report
+- `698df76` — Frozen `C08_XRP_PROB_TOP5` (`sha256: b8c8999ae6e3837e...`) + verified `98/98 (100%)` crypto liquid Stage B coverage prior to sleep/restart
+- `9ab811b` — Persistent `TradeReadinessMonitor`, `/api/v1/readiness/*`, `MONITOR THIS MARKET` / `TRADE NOW` controls, `/active-trades` page
+- `c259f03` — `/active-trades` added to `TerminalShell.tsx` sidebar
+- `0e6e0d7` — `UniversalTradingIntelligenceEngine` + `/api/v1/universal/*`
+- `6128116` — `InstantOpportunitySearchEngine` (`max_foreground_wait_seconds=120`, auto-switch, pin/skip, max 5 qualified)
+- `3f7e3cc` — Recursive full-project capability registry (`150` registered), dynamic Stage A/B universe (`780` discovered), weekend `MARKET CLOSED`
+- `6f81309` — Backend-controlled `02:00 → 00:00` countdown bar (`ReadyOpportunitySearchBar.tsx`) live on `/opportunities` and `/active-trades`
+
+## 9-Task Status
 
 | Task | Status | Verified Evidence | Remaining Blocker / Next Action |
 | --- | --- | --- | --- |
-| 1. Stage B coverage | `LIVE_VERIFIED` (crypto liquid `100%`) / `IMPLEMENTING` (full universe `31.70%`) | Eligible **crypto** liquid (`>= $10M`) 6h coverage: **`98 / 98 = 100.00%`** (`25` raw missing are ALL equity/ETF/commodity perpetuals: `MSTR, SOXL, NVDA, XAU, QQQ, SPY, META, TSLA, GOOGL, AMD, XAG, CL, BZ`, etc.). Full raw universe `776`: `246 / 776 = 31.70%`. Stage A: `776` quotes, `692` fresh (`89.18%`). | Full-universe non-liquid rotation continues automatically (`4/20` slots). |
-| 2. Cost-aware strategies | `FUNCTIONALLY_TESTED` (Exploratory) | Frozen `CAND_A` (`XRPUSDT H1 SHORT`), `C07_XRP_TRAIL`, and new **`C08_XRP_PROB_TOP5`** (`sha256: b8c8999ae6e3837e67c7711c68307b91da0aa76e1ba0689e2eef343b90c8912b`, `1x PF=2.309`, `2x PF=2.010`, `3x PF=1.750`, `n=27`, DD `-8.23%`). `CAND_B` (`SOL`) remains rejected. | Requires NEW untouched prospective holdout (`n >= 100`); selection bias noted explicitly. |
-| 3. Portfolio correlation & M18 | `LIVE_VERIFIED` (`/analyze-universe`) | `DYNAMIC_TRADE_COST_ENGINE_V1` + `SIGNED_EXPOSURE_GUARD_V2` (`AtomicPortfolioRiskGuard`) live on port `8000` (`PID=20284`) across all 9 balances (`10–10,000 USDT`, `20–37 ms`). `17 passed in 1.55s`. | Legacy route audit if additional non-capital routes are enabled. |
-| 4. Probability calibration | `DEPLOYED` (Experimental service live) | `trade-win-prob-v1.0.0` live on `/api/v1/capital/probability-summary` + `CryptoFuturesOpportunityCard.tsx` (`BUILD_ID=kLlkIBBD3KmabSwwy3ZoC`). Separate `win`/`loss`/`flat` targets. `XRP SHORT` net-pos `BSS_raw=+0.02113`. | `is_validated=false` until independent prospective `n >= 100` & positive EV pass. |
-| 5. Prospective validation | `WAITING_FOR_ELAPSED_TIME` | `shadow_live_worker_v1` `PID=16532`, `hb=59`, `cycle=62`, `ALIVE_CONTINUOUS`. **`8` active exploratory campaigns:** `C01–C06`, `C07_XRP_TRAIL`, `C08_XRP_PROB_TOP5`. `1` `POSITION_OPEN`, `15` `ENTRY_PENDING`, `0` closed. | Collect genuine closed outcomes (`30/60/100+` checkpoints). |
-| 6. Research integrations | `BLOCKED_EXTERNAL_DEPENDENCY` (partial) | `5/5` isolated venvs under `research_envs/` (`fincept`, `py311_exec`, `py311_hft`, `py311_qlib`, `py311_quant`). | `Cryptofeed` (MSVC 14.0+ Build Tools) & `RD-Agent` (local Ollama / LLM API key). |
-| 7. Native Electron deployment | `BUILT_PENDING_INSTALL` | Built `electron-builder 26.18.0` / `electron 35.7.5` (`exit 0`, `2m57s`). Setup SHA-256: `235F33FF60759269025CC2C3C837C7B4D3BEF138FC0E7E345F635C979ADC1704` (`91,519,452` B). Portable SHA-256: `C6C4AA133593A8BED55CCD8832A909F51CD15B7C1F272C7FC9A9C2EC1D1E6173` (`83,938,012` B). Installed `C:\Program Files\...\AI Autonomous Trading Terminal.exe` SHA-256: `3567D639...` (older `20-12-2026`). | Operator runs Setup EXE (no Windows security disabled) & captures `1366×768` / `1920×1080` screenshots. |
-| 8. MOTI physical voice | `OPERATOR_VERIFICATION_REQUIRED` | Automated `WIN_PROBABILITY_QUERY` live & tested (`"Hi Vishesh!"` once). | Operator runs 20 physical `"Hey Moti"` mic/speaker trials inside Electron. |
-| 9. Manual real-account certification | `LEVEL 2` (`MANUAL_SIGNAL_NOT_READY`) | Mandatory gates still pending: `n >= 100` closed prospective outcomes, live `is_validated=true` probability, Electron install, MOTI physical check. | Keep `WAIT` and all safety locks intact. |
+| 1. Stage B coverage & auto-switching | `LIVE_VERIFIED` (code) / climbing post-restart | Crypto liquid reached `98/98 (100%)` pre-restart; currently `25/123` post-morning-boot and climbing automatically (`16/20` priority, `90s` cycle). `120s` auto-switch + `Pin` + `Find Another Market` live. | Continue automatic cycles past `>=95%` (`117/123`). |
+| 2. Dashboard countdown & button sync | `DEPLOYED` (`BUILD_ID=yYElVkbrCAoSm1X0oOFcp`) | `ReadyOpportunitySearchBar.tsx` live on `/opportunities` & `/active-trades` (`HTTP 200`). `TRADE NOW (WAIT)` removed. | Install latest Setup EXE to view in native Electron. |
+| 3. Full capability integration | `LIVE_VERIFIED` (`150` capabilities) | `7` live integrated, `5` isolated Py3.11 research envs, `136` real project modules dynamically registered, `2` external blockers (`Cryptofeed`, `RD-Agent`). | MSVC Build Tools (`Cryptofeed`), Ollama/LLM key (`RD-Agent`). |
+| 4. Universal engine across pages | `LIVE_VERIFIED` (`/api/v1/universal/*`) | `eval=200`, `live_data=200`, `exec=False` on `127.0.0.1:8000` (`PID=19088`). `27 passed in 15.57s`. | Wire remaining legacy pages to shared snapshot as desired. |
+| 5. Forex/Metals & weekend sessions | `LIVE_VERIFIED` (honest status) | `EURUSD` & `XAUUSD` correctly report `MARKET CLOSED` during Fri 22:00–Sun 22:00 UTC; never fabricated. | Re-test live MT5 tick feed when markets reopen Sunday 22:00 UTC. |
+| 6. MOTI alerts & voice | `IMPLEMENTED` / `OPERATOR_VERIFICATION_REQUIRED` | Automated `WIN_PROBABILITY_QUERY`, `MONITOR_POSITION_QUERY`, and `"Hi Vishesh!"` readiness alerts tested. | Operator completes 20 physical `"Hey Moti"` mic/speaker trials inside Electron. |
+| 7. Win probability & strategy research | `DEPLOYED` (experimental service) | `trade-win-prob-v1.0.0` live (`10` models, separate `win`/`loss`/`flat`). `C08_XRP_PROB_TOP5` `1x PF=2.309`, `2x PF=2.010`, `3x PF=1.750` (`n=27`, exploratory). | Untouched prospective holdout (`n >= 100`) & positive EV before promotion. |
+| 8. Native Electron Windows build | `BUILT_PENDING_INSTALL` | Built `27-12-2026` (`electron 35.7.5`, `electron-builder 26.18.0`, `exit 0`, `3m48s`). Setup (`91,519,451` B) SHA-256: `5FCF02A58F9B344AD28608692F7909C60834FA6A886073BA2144A0D348061419`. Portable (`83,938,014` B) SHA-256: `B060EF0B7AB46D88089471DB4557BDF1E58F2681023868EF0B8A526F7E6EB3EE`. | Operator runs Setup EXE (no Windows security disabled) & verifies `1366×768` / `1920×1080`. |
+| 9. Manual real-account certification | `LEVEL 2` (`MANUAL_SIGNAL_NOT_READY`) | `shadow_live_worker_v1` `PID=16324`, `hb=69`, `cycle=72`, `ALIVE_CONTINUOUS`, `8` campaigns (`C01–C08`), `1` `POSITION_OPEN`, `17` `ENTRY_PENDING`, `0` closed. | Keep `WAIT` and all safety locks until every mandatory gate passes. |
