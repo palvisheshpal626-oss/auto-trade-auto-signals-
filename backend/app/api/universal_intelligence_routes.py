@@ -117,3 +117,11 @@ def post_multi_exchange_discovery(persist: bool = Query(default=True)):
     from app.crypto_futures.multi_exchange_crypto_discovery import discover_multi_exchange_crypto
 
     return discover_multi_exchange_crypto(persist=persist)
+
+
+@router.post("/multi-exchange-tickers")
+def post_multi_exchange_tickers(persist: bool = Query(default=True)):
+    """Pull live venue-specific bulk tickers across all 7 futures exchanges (zero cross-exchange substitution)."""
+    from app.crypto_futures.multi_exchange_bulk_tickers import sweep_multi_exchange_bulk_tickers
+
+    return sweep_multi_exchange_bulk_tickers(persist=persist)

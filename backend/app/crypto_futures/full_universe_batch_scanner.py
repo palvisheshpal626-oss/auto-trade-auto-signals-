@@ -175,6 +175,19 @@ def _load_bulk_market_map(conn: sqlite3.Connection) -> dict[str, dict[str, Any]]
                 "analyzed_at_utc": r["analyzed_at_utc"],
             })
             out[s] = cur
+    if "cf_multi_exchange_tickers" in tables:
+        for r in conn.execute(
+            "SELECT ticker_key, mark_price, spread_bps, funding_rate_bps, volume_24h_usd, updated_at_utc "
+            "FROM cf_multi_exchange_tickers"
+        ).fetchall():
+            out[str(r["ticker_key"]).upper()] = {
+                "mark_price": r["mark_price"],
+                "spread_bps": r["spread_bps"],
+                "funding_rate_bps": r["funding_rate_bps"],
+                "quote_volume_24h": r["volume_24h_usd"],
+                "top_direction": "WAIT",
+                "analyzed_at_utc": r["updated_at_utc"],
+            }
     return out
 
 
@@ -278,10 +291,10 @@ def run_next_batch(
         b_ok = b_closed = b_unavail = b_wait = 0
         for sym in batch:
             mcat = classify_instrument_category(sym)
-            # Strict venue isolation: NEVER substitute Binance data for Bybit/Bitget/KuCoin/Hyperliquid!
+            # Strict venue isolation: NEVER substitute Binance data for Bybit/Bitget/KuCoin/Hyperliquid/MEXC/Gate.io!
             if sym.count(":") >= 2:
                 ex_name, _mt, raw_sym = sym.split(":", 2)
-                info = bmap.get(raw_sym) if ex_name == "BINANCE" else None
+                info = bmap.get(f"{ex_name}:{raw_sym}") or (bmap.get(raw_sym) if ex_name == "BINANCE" else None)
             else:
                 info = bmap.get(sym)
             if mcat in ("FOREX", "METALS") and (not info or not info.get("mark_price")):
