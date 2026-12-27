@@ -443,11 +443,16 @@ def evaluate_cross_market_universe(
     symbols: list[str] | None = None,
     *,
     db_path: Path | str | None = None,
-    max_symbols: int = 200,
+    max_symbols: int | None = None,
 ) -> dict[str, Any]:
-    """Evaluate the FULL dynamically discovered universe (Crypto Futures + Forex/Metals) in one pass."""
+    """Evaluate the FULL dynamically discovered universe with ZERO hardcoded total-market cap."""
     discovered = discover_eligible_universe(db_path=db_path)
-    targets = symbols if symbols is not None else discovered[: max(1, min(1000, int(max_symbols)))]
+    if symbols is not None:
+        targets = symbols
+    elif max_symbols is not None and max_symbols > 0:
+        targets = discovered[: int(max_symbols)]
+    else:
+        targets = discovered
     results = [resolve_single_authoritative_signal(s, db_path=db_path) for s in targets]
     return {
         "engine_version": UNIVERSAL_ENGINE_VERSION,

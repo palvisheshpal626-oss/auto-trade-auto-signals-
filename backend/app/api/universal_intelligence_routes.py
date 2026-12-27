@@ -54,3 +54,50 @@ def post_pin_opportunity(symbol: str | None = Query(default=None)):
     from app.crypto_futures.instant_opportunity_search import GLOBAL_SEARCH_ENGINE
 
     return GLOBAL_SEARCH_ENGINE.pin(symbol)
+
+
+@router.get("/full-scan/status")
+def get_full_scan_status_route():
+    from app.crypto_futures.full_universe_batch_scanner import get_full_scan_status
+
+    return get_full_scan_status()
+
+
+@router.post("/full-scan/start")
+def post_full_scan_start(
+    category: str = Query(default="ALL MARKETS"),
+    batch_size: int = Query(default=100),
+    duration_mode: str = Query(default="UNLIMITED"),
+    restart: bool = Query(default=False),
+):
+    from app.crypto_futures.full_universe_batch_scanner import start_full_scan
+
+    return start_full_scan(category=category, batch_size=batch_size, duration_mode=duration_mode, restart=restart)
+
+
+@router.post("/full-scan/step")
+def post_full_scan_step():
+    from app.crypto_futures.full_universe_batch_scanner import run_next_batch
+
+    return run_next_batch()
+
+
+@router.post("/full-scan/pause")
+def post_full_scan_pause():
+    from app.crypto_futures.full_universe_batch_scanner import set_scan_status
+
+    return set_scan_status("PAUSED")
+
+
+@router.post("/full-scan/resume")
+def post_full_scan_resume():
+    from app.crypto_futures.full_universe_batch_scanner import set_scan_status
+
+    return set_scan_status("RUNNING")
+
+
+@router.post("/full-scan/stop")
+def post_full_scan_stop():
+    from app.crypto_futures.full_universe_batch_scanner import set_scan_status
+
+    return set_scan_status("STOPPED")

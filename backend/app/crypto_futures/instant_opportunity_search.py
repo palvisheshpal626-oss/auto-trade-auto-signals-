@@ -104,7 +104,7 @@ class InstantOpportunitySearchEngine:
 
         if candidates is None:
             dyn_syms = discover_eligible_universe()
-            raw_list = [resolve_single_authoritative_signal(sym) for sym in dyn_syms[:120]]
+            raw_list = [resolve_single_authoritative_signal(sym) for sym in dyn_syms]
         else:
             raw_list = list(candidates)
 
