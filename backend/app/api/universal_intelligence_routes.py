@@ -156,8 +156,11 @@ def get_stage_b_signals(
     limit: int = Query(default=20, ge=1, le=200),
     direction: str | None = Query(default=None, description="BUY | SELL | WAIT"),
     timeframe: str = Query(default="H1"),
+    crypto_only: bool = Query(default=True, description="Exclude TradFi equity/ETF/commodity perps"),
 ):
     """Return top ranked multi-exchange research BUY/SELL signals with SL/TP1/TP2 and net R:R >= 1.80."""
     from app.crypto_futures.multi_exchange_stage_b_analyzer import get_top_multi_exchange_signals
 
-    return get_top_multi_exchange_signals(limit=limit, direction=direction, timeframe=timeframe)
+    return get_top_multi_exchange_signals(
+        limit=limit, direction=direction, timeframe=timeframe, crypto_only=crypto_only
+    )

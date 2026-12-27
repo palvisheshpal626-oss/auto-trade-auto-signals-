@@ -9,6 +9,7 @@ import {
 } from "@/components/CryptoFuturesOpportunityCard";
 import { FuturisticAIRobot } from "@/components/FuturisticAIRobot";
 import { ReadyOpportunitySearchBar } from "@/components/ReadyOpportunitySearchBar";
+import { MultiExchangeStageBPanel } from "@/components/MultiExchangeStageBPanel";
 import { GlobalMarketSelector } from "@/components/GlobalMarketSelector";
 import {
   CategoryBadge,
@@ -587,6 +588,7 @@ export default function OpportunitiesPage() {
     <TerminalShell statusData={statusData} backendError={backendError}>
       <div className="space-y-4 font-mono text-xs">
         <ReadyOpportunitySearchBar />
+        <MultiExchangeStageBPanel baseUrl={baseUrl} />
         {/* Header & Scan Controls */}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>

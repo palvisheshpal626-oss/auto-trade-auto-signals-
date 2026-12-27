@@ -62,3 +62,16 @@ def test_stage_b_runner_on_synthetic_trending_candles(tmp_path: Path):
 
     top = get_top_multi_exchange_signals(limit=5, timeframe="H1", db_path=db)
     assert top["summary"]["markets_analyzed"] == 1
+
+
+def test_is_tradifi_symbol_filters_equity_and_commodity_perps():
+    from app.crypto_futures.multi_exchange_stage_b_analyzer import is_tradifi_symbol
+
+    assert is_tradifi_symbol("DELLUSDT") is True
+    assert is_tradifi_symbol("GDXUSDTM") is True
+    assert is_tradifi_symbol("CIENUSDT") is True
+    assert is_tradifi_symbol("ABBVUSDT") is True
+    assert is_tradifi_symbol("BINANCE:TRADIFI_PERPETUAL:NVDAUSDT") is True
+    assert is_tradifi_symbol("BTCUSDT") is False
+    assert is_tradifi_symbol("10000CATUSDTM") is False
+    assert is_tradifi_symbol("KSMUSDTM") is False

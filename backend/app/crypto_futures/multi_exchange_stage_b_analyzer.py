@@ -27,6 +27,32 @@ DEFAULT_COST_BPS_RT = 20.0  # conservative 20 bps round-trip fees + slippage
 MIN_NET_RR = 1.80
 MIN_CANDLES_REQUIRED = 50
 
+# Non-crypto underlying equity/ETF/commodity/index perpetuals excluded from pure Crypto F&O rankings
+_TRADIFI_BASE_SET = {
+    "AAPL", "ABBV", "ACN", "AKAM", "AMD", "AMGN", "AMZN", "ANT", "ARTY", "ASE",
+    "BRENT", "BX", "BZ", "CCJ", "CIEN", "CL", "COIN", "CRCL", "DELL", "ETN",
+    "EWY", "GDX", "GOOGL", "GS", "HK0625", "KODEX200", "KORU", "MEDIATEK", "META",
+    "MSFT", "MSTR", "MU", "NAVER", "NG", "NU", "NVDA", "OURA", "QQQ", "RDW",
+    "RUM", "SAMSUNG", "SKHY", "SKHYNIX", "SNDK", "SOXL", "SOXS", "SPCX", "SPY",
+    "TSLA", "VKTX", "VST", "WTI", "XAG", "XAU", "XPD", "XPT", "ZS",
+}
+
+
+def is_tradifi_symbol(symbol: str) -> bool:
+    s = (symbol or "").upper()
+    if s.count(":") >= 2:
+        _ex, mt, sym_part = s.split(":", 2)
+        if mt == "TRADIFI_PERPETUAL":
+            return True
+        s = sym_part
+    for suffix in ("USDTM", "USDM", "USDT", "USDC", "BUSD", "_USDT", "-USD"):
+        if s.endswith(suffix):
+            s = s[: -len(suffix)]
+            break
+    if s in _TRADIFI_BASE_SET or s.startswith("SKHYNIX"):
+        return True
+    return False
+
 
 def _connect(db_path: Path | str | None = None) -> sqlite3.Connection:
     conn = sqlite3.connect(str(db_path or DB_PATH), timeout=15.0)
@@ -340,6 +366,7 @@ def get_top_multi_exchange_signals(
     limit: int = 20,
     direction: str | None = None,
     timeframe: str = "H1",
+    crypto_only: bool = True,
     db_path: Path | str | None = None,
 ) -> dict[str, Any]:
     conn = _connect(db_path)
@@ -368,8 +395,23 @@ def get_top_multi_exchange_signals(
             ).fetchall()
         )
 
+        # Over-fetch slightly when filtering TradFi so returned top-N lists stay full
+        fetch_cap = max(limit * 4, 200) if crypto_only else limit
+
+        def _filter_rows(rows: list[dict[str, Any]], cap: int) -> list[dict[str, Any]]:
+            if not crypto_only:
+                return rows[:cap]
+            out: list[dict[str, Any]] = []
+            for r in rows:
+                if is_tradifi_symbol(str(r.get("symbol") or "")):
+                    continue
+                out.append(r)
+                if len(out) >= cap:
+                    break
+            return out
+
         def fetch_dir(d: str, lim: int) -> list[dict[str, Any]]:
-            return [
+            raw_rows = [
                 dict(r)
                 for r in conn.execute(
                     """
@@ -382,14 +424,15 @@ def get_top_multi_exchange_signals(
                     ORDER BY score DESC, planned_net_rr DESC
                     LIMIT ?
                     """,
-                    (tf, d, lim),
+                    (tf, d, max(lim * 4, 200) if crypto_only else lim),
                 ).fetchall()
             ]
+            return _filter_rows(raw_rows, lim)
 
         if direction and direction.upper() in ("BUY", "SELL", "WAIT"):
             selected = fetch_dir(direction.upper(), limit)
         else:
-            selected = [
+            raw_sel = [
                 dict(r)
                 for r in conn.execute(
                     """
@@ -402,13 +445,15 @@ def get_top_multi_exchange_signals(
                     ORDER BY score DESC, planned_net_rr DESC
                     LIMIT ?
                     """,
-                    (tf, limit),
+                    (tf, fetch_cap),
                 ).fetchall()
             ]
+            selected = _filter_rows(raw_sel, limit)
 
         return {
             "analyzer_version": ANALYZER_VERSION,
             "timeframe": tf,
+            "crypto_only": crypto_only,
             "summary": {
                 "markets_analyzed": int(totals.get("markets_analyzed") or 0),
                 "buy_research_signals": int(totals.get("buy_signals") or 0),
